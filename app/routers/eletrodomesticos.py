@@ -2,15 +2,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app import calculos, config, models, schemas
+from app.auth import usuario_atual
 from app.database import get_db
 from app.routers.comum import aplicar_alteracoes, salvar
 
 router = APIRouter(prefix="/eletrodomesticos")
 
 
-def _buscar(db: Session, eletro_id: int) -> models.Eletrodomestico:
+def _buscar(db: Session, eletro_id: int, usuario: models.Usuario) -> models.Eletrodomestico:
+    """Só membros da casa enxergam o aparelho. Para os outros, ele não existe."""
     eletro = db.get(models.Eletrodomestico, eletro_id)
-    if eletro is None:
+    if eletro is None or db.get(models.Membro, (eletro.residencia_id, usuario.id)) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Eletrodoméstico não encontrado")
     return eletro
 
@@ -21,8 +23,10 @@ def _buscar(db: Session, eletro_id: int) -> models.Eletrodomestico:
     summary="Busca um eletrodoméstico",
     tags=["Eletrodomésticos"],
 )
-def buscar_eletrodomestico(eletro_id: int, db: Session = Depends(get_db)):
-    return _buscar(db, eletro_id)
+def buscar_eletrodomestico(
+    eletro_id: int, usuario: models.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)
+):
+    return _buscar(db, eletro_id, usuario)
 
 
 @router.patch(
@@ -31,12 +35,17 @@ def buscar_eletrodomestico(eletro_id: int, db: Session = Depends(get_db)):
     summary="Altera um eletrodoméstico",
     tags=["Eletrodomésticos"],
 )
-def alterar_eletrodomestico(eletro_id: int, dados: schemas.EletroAlterar, db: Session = Depends(get_db)):
-    eletro = _buscar(db, eletro_id)
+def alterar_eletrodomestico(
+    eletro_id: int,
+    dados: schemas.EletroAlterar,
+    usuario: models.Usuario = Depends(usuario_atual),
+    db: Session = Depends(get_db),
+):
+    eletro = _buscar(db, eletro_id, usuario)
     aplicar_alteracoes(
         eletro, dados.model_dump(exclude_unset=True), campos_opcionais=frozenset({"horas_uso_dia"})
     )
-    salvar(db, "Este cliente já tem um eletrodoméstico com este modelo")
+    salvar(db, "Esta residência já tem um eletrodoméstico com este modelo")
     return eletro
 
 
@@ -46,8 +55,10 @@ def alterar_eletrodomestico(eletro_id: int, dados: schemas.EletroAlterar, db: Se
     summary="Exclui um eletrodoméstico",
     tags=["Eletrodomésticos"],
 )
-def excluir_eletrodomestico(eletro_id: int, db: Session = Depends(get_db)):
-    db.delete(_buscar(db, eletro_id))
+def excluir_eletrodomestico(
+    eletro_id: int, usuario: models.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)
+):
+    db.delete(_buscar(db, eletro_id, usuario))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -66,10 +77,11 @@ def consumo_do_aparelho(
     minutos: int = Query(0, ge=0, le=59),
     dias: int = Query(1, ge=1, le=366, description="1 para consumo diário, 30 para mensal"),
     tarifa: float | None = Query(None, ge=0, description="R$ por kWh. Se vazio, usa a tarifa padrão"),
+    usuario: models.Usuario = Depends(usuario_atual),
     db: Session = Depends(get_db),
 ):
     """Calcula o consumo em kWh e o custo em reais de um aparelho no período escolhido."""
-    eletro = _buscar(db, eletro_id)
+    eletro = _buscar(db, eletro_id, usuario)
 
     if horas is not None:
         try:

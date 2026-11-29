@@ -1,17 +1,11 @@
 """Funções usadas por mais de um router."""
 
-from fastapi import HTTPException, Path, status
+from fastapi import HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.validacao import normaliza_cpf
-
-
-def cpf_da_rota(cpf: str = Path(description="CPF com ou sem pontuação", examples=["111.444.777-35"])) -> str:
-    cpf_normalizado = normaliza_cpf(cpf)
-    if cpf_normalizado is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="CPF inválido")
-    return cpf_normalizado
+from app import models
 
 
 def salvar(db: Session, mensagem_conflito: str) -> None:
@@ -32,3 +26,19 @@ def aplicar_alteracoes(objeto, dados: dict, campos_opcionais: frozenset[str] = f
                 detail=f"O campo '{campo}' não pode ser nulo",
             )
         setattr(objeto, campo, valor)
+
+
+def garante_outro_admin(db: Session, conta: models.Usuario) -> None:
+    """Impede bloquear ou excluir o último administrador ativo."""
+    if not conta.is_admin:
+        return
+    admins_ativos = db.scalar(
+        select(func.count())
+        .select_from(models.Usuario)
+        .where(models.Usuario.papel == models.PAPEL_ADMIN, models.Usuario.ativo.is_(True))
+    )
+    if admins_ativos <= 1:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="O sistema precisa de pelo menos um administrador ativo",
+        )
