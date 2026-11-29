@@ -1,8 +1,8 @@
 # Energia Residencial API
 
-API REST para descobrir quanto cada eletrodoméstico da casa custa por dia ou por mês e quais aparelhos pesam mais na conta de luz.
+API REST para descobrir quanto cada eletrodoméstico da casa custa por dia ou por mês e quais aparelhos pesam mais na conta de luz. Quem mora junto entra na mesma "família" e compartilha a casa, sem precisar cadastrar tudo de novo.
 
-Você cadastra o cliente e os aparelhos dele, com potência e tempo médio de uso. A API calcula o consumo em kWh e o custo em reais de cada aparelho e da casa inteira, do mais caro para o mais barato.
+Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residência e os aparelhos, com potência e tempo médio de uso, e convida as outras pessoas da casa. A API calcula o consumo em kWh e o custo em reais de cada aparelho e da casa inteira, do mais caro para o mais barato.
 
 ![Endpoints no Swagger](docs/swagger.png)
 
@@ -10,9 +10,9 @@ Você cadastra o cliente e os aparelhos dele, com potência e tempo médio de us
 
 - **Python 3.11+** e **FastAPI**
 - **SQLAlchemy 2** com **SQLite**
+- **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **bcrypt** para guardar as senhas dos administradores
-- **pytest** com 43 testes (regras de cálculo, validações e todos os endpoints)
+- **pytest** com 64 testes (cálculos, validações, login, permissões, família e convites)
 
 ## Como rodar
 
@@ -21,15 +21,28 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate    Linux/Mac: source .venv/bin/activate
 pip install -r requirements.txt
 
-python -m scripts.popular_banco   # opcional: cria uma casa de exemplo com 6 aparelhos
+python -m scripts.popular_banco   # opcional: cria uma família de exemplo
 uvicorn app.main:app --reload
 ```
 
-Abra http://127.0.0.1:8000/docs para testar pelo Swagger.
+Abra http://127.0.0.1:8000/docs. Para testar as rotas protegidas, clique em **Authorize** e entre com e-mail e senha. Com os dados de exemplo, as contas são estas (senha `Senha@123` para todas):
 
-O banco `energia.db` é criado sozinho na primeira execução. Para mudar o caminho do banco ou a tarifa padrão, copie `.env.example` para `.env` e ajuste.
+| E-mail | Papel |
+|---|---|
+| `joao@email.com` | dono da "Casa da família Silva", com 6 aparelhos |
+| `maria@email.com` | membro da casa do João |
+| `pedro@email.com` | convidado pelo João, com o convite pendente |
+| `admin@energia.com` | administrador |
 
-**Tarifa padrão:** R$ 0,79/kWh, a tarifa residencial (B1) da Enel SP em 2026. Esse valor não inclui impostos (ICMS, PIS/COFINS) nem bandeira tarifária, então a conta real sai um pouco mais cara. Para usar a tarifa da sua distribuidora, mude `TARIFA_KWH` no `.env` ou mande `?tarifa=` na consulta.
+O banco `energia.db` é criado sozinho na primeira execução. Para mudar o caminho do banco, a tarifa ou a chave dos tokens, copie `.env.example` para `.env` e ajuste. **Em produção, defina uma `SECRET_KEY` própria.**
+
+### Primeiro administrador
+
+Pela API, só um administrador pode criar outro. O primeiro é criado pelo terminal:
+
+```bash
+python -m scripts.criar_admin
+```
 
 ## Testes
 
@@ -40,49 +53,64 @@ pytest
 
 Os testes usam um banco SQLite em memória e não tocam no `energia.db`.
 
+## Quem pode fazer o quê
+
+| | Dono da casa | Membro da família | Administrador | Outras pessoas |
+|---|---|---|---|---|
+| Ver e alterar os próprios dados (CPF, e-mail, nascimento) | ✓ | ✓ | ✓ | ✓ |
+| Ver endereço, aparelhos e consumo da casa | ✓ | ✓ | | |
+| Cadastrar, editar e excluir aparelhos | ✓ | ✓ | | |
+| Alterar ou excluir a casa | ✓ | | | |
+| Convidar, cancelar convite e remover membros | ✓ | | | |
+| Sair da família | | ✓ | | |
+| Ver os dados pessoais de outra pessoa | | | | |
+| Listar, bloquear e excluir contas, criar admins | | | ✓ | |
+
+- Ninguém entra numa família sem convite, e o convite só vale depois de aceito.
+- Uma pessoa pode estar em mais de uma família, por exemplo a própria casa e a dos pais.
+- Os membros veem só o **nome** uns dos outros. CPF, e-mail e data de nascimento nunca aparecem.
+- O administrador vê só nome, e-mail, papel e status de cada conta. Ele não vê CPF, data de nascimento nem casa de ninguém.
+- Para quem não é da família, a casa e os aparelhos respondem **404**, como se não existissem.
+- O sistema não deixa bloquear nem excluir o último administrador ativo.
+
 ## Endpoints
 
 | Método | Rota | O que faz |
 |---|---|---|
-| POST | `/clientes` | Cadastra um cliente |
-| GET | `/clientes/{cpf}` | Busca um cliente (CPF com ou sem pontuação) |
-| PATCH | `/clientes/{cpf}` | Altera só os campos enviados |
-| DELETE | `/clientes/{cpf}` | Exclui o cliente e os aparelhos dele |
-| GET | `/clientes/{cpf}/eletrodomesticos` | Lista os aparelhos do cliente |
-| POST | `/clientes/{cpf}/eletrodomesticos` | Cadastra um aparelho |
+| POST | `/auth/registro` | Cria uma conta (sempre como cliente) |
+| POST | `/auth/login` | Entra com e-mail e senha e recebe o token |
+| GET / PATCH / DELETE | `/usuarios/me` | Mostra, altera ou exclui a própria conta |
+| PUT | `/usuarios/me/senha` | Troca a senha |
+| GET / POST | `/residencias` | Lista as minhas casas ou cria uma |
+| GET / PATCH / DELETE | `/residencias/{id}` | Mostra, altera ou exclui uma casa |
+| GET | `/residencias/{id}/membros` | Lista quem faz parte da família |
+| DELETE | `/residencias/{id}/membros/{usuario_id}` | Sai da família ou remove um membro |
+| GET / POST | `/residencias/{id}/convites` | Lista ou envia convites (dono) |
+| GET | `/convites` | Lista os convites que recebi |
+| POST | `/convites/{id}/aceitar` e `/recusar` | Responde um convite |
+| DELETE | `/convites/{id}` | Cancela um convite enviado (dono) |
+| GET / POST | `/residencias/{id}/eletrodomesticos` | Lista ou cadastra aparelhos da casa |
 | GET / PATCH / DELETE | `/eletrodomesticos/{id}` | Busca, altera ou exclui um aparelho |
 | GET | `/eletrodomesticos/{id}/consumo?horas=&minutos=&dias=&tarifa=` | Consumo e custo de um aparelho |
-| GET | `/clientes/{cpf}/consumo?dias=30&tarifa=` | Consumo e custo total da casa, por aparelho |
+| GET | `/residencias/{id}/consumo?dias=30&tarifa=` | Consumo e custo total da casa, por aparelho |
 | GET | `/calculos/potencia?consumo_kwh_mes=&horas_por_dia=` | Estima a potência a partir do consumo da etiqueta |
-| POST / GET / PATCH / DELETE | `/admins`, `/admins/{cpf}` | Administradores (a senha nunca volta na resposta) |
+| POST | `/admin/admins` | Cria um administrador (só admin) |
+| GET | `/admin/contas` | Lista as contas (só admin) |
+| PATCH / DELETE | `/admin/contas/{id}` | Bloqueia, desbloqueia ou exclui uma conta (só admin) |
 
-### Exemplo: chuveiro de 6.800 W ligado 40 minutos por dia
+### Convite para a família
 
-`GET /eletrodomesticos/1/consumo?horas=0&minutos=40`
+![Convite aceito no Swagger](docs/convite.gif)
 
-```json
-{
-  "eletrodomestico_id": 1,
-  "nome": "Chuveiro elétrico",
-  "modelo": "Acqua Ultra",
-  "potencia_w": 6800.0,
-  "horas_por_dia": 0.6667,
-  "dias": 1,
-  "tarifa_kwh": 0.79,
-  "consumo_kwh": 4.53,
-  "custo_reais": 3.58
-}
-```
-
-### Exemplo: a conta do mês da casa inteira
+### A conta do mês da casa inteira
 
 ![Consumo da casa no Swagger](docs/consumo.gif)
 
-`GET /clientes/11144477735/consumo` (com os dados de exemplo)
+`GET /residencias/1/consumo` (com os dados de exemplo):
 
 ```json
 {
-  "cliente_cpf": "11144477735",
+  "residencia_id": 1,
   "dias": 30,
   "tarifa_kwh": 0.79,
   "consumo_total_kwh": 344.1,
@@ -103,11 +131,13 @@ Aparelhos sem `horas_uso_dia` ficam fora do total e aparecem em `sem_horas_de_us
 - **Custo (R$)** = consumo (kWh) × tarifa (R$/kWh)
 - **Potência estimada (W)** = consumo mensal (kWh) × 1000 ÷ (dias × horas por dia)
 
+**Tarifa padrão:** R$ 0,79/kWh, a tarifa residencial (B1) da Enel SP em 2026. Esse valor não inclui impostos (ICMS, PIS/COFINS) nem bandeira tarifária, então a conta real sai um pouco mais cara. Para usar a tarifa da sua distribuidora, mude `TARIFA_KWH` no `.env` ou mande `?tarifa=` na consulta.
+
 As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e são testadas em `tests/test_calculos.py`.
 
 ## Banco de dados
 
-Três tabelas: `cliente`, `eletrodomestico` e `admin`. Cada eletrodoméstico pertence a um cliente (chave estrangeira com `ON DELETE CASCADE`), e um cliente não pode ter dois aparelhos com o mesmo modelo. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
+Cinco tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite` e `eletrodomestico`. Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
 
 ![Diagrama do banco](docs/diagrama.png)
 
@@ -120,17 +150,18 @@ app/
   database.py        conexão SQLAlchemy/SQLite
   models.py          tabelas
   schemas.py         entrada e saída da API (Pydantic)
+  auth.py            usuário logado, admin, dono e membro da casa
+  seguranca.py       bcrypt e tokens JWT
   validacao.py       CPF, e-mail, senha, nomes
   calculos.py        regras de consumo e custo
-  seguranca.py       hash de senha com bcrypt
-  routers/           rotas de clientes, eletrodomésticos, consumo e admins
-scripts/             dados de exemplo e geração do DDL
+  routers/           login, conta, residências, convites, aparelhos, consumo e administração
+scripts/             dados de exemplo, primeiro admin e geração do DDL
 tests/               testes com pytest
 ```
 
 ## Histórico
 
-Este projeto começou como trabalho acadêmico na FIAP (2024), feito em Python com FastAPI e Oracle. Na versão 2:
+Este projeto começou como trabalho acadêmico na FIAP (2024), feito em Python com FastAPI e Oracle. Na versão atual:
 
 - o banco passou de Oracle para SQLite, então qualquer pessoa consegue rodar o projeto, e as credenciais saíram do código;
 - as consultas SQL soltas viraram modelos do SQLAlchemy;
@@ -138,4 +169,4 @@ Este projeto começou como trabalho acadêmico na FIAP (2024), feito em Python c
 - as senhas passaram a ser guardadas com bcrypt;
 - a API deixou de gravar um arquivo JSON a cada consulta;
 - a tarifa padrão foi atualizada de R$ 0,65 para R$ 0,79/kWh (Enel SP 2026) e pode ser configurada;
-- foram incluídos as horas de uso por aparelho, o consumo total da casa, a validação real de CPF e os testes automatizados.
+- foram incluídos login com JWT, permissões por papel, a família com convites, as horas de uso por aparelho, o consumo total da casa, a validação real de CPF e os testes automatizados.
