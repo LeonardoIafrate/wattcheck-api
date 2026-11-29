@@ -1,0 +1,5 @@
+line-length = 110
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008"]  # Depends()/Query() como valor padrão é o padrão do FastAPI
