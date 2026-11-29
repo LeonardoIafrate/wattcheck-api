@@ -1,6 +1,6 @@
 """Formato dos dados que entram e saem da API (validados pelo Pydantic)."""
 
-from datetime import date
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -9,7 +9,7 @@ from app import validacao
 
 Eficiencia = Literal["A+++", "A++", "A+", "A", "B", "C", "D", "E", "F", "G"]
 
-IDADE_MINIMA_CLIENTE = 18
+IDADE_MINIMA = 18
 
 
 def _cpf(valor: str | None) -> str | None:
@@ -60,8 +60,8 @@ def _nascimento(valor: date | None) -> date | None:
     hoje = date.today()
     if valor.year < 1900 or valor > hoje:
         raise ValueError("Data de nascimento inválida")
-    if validacao.idade_em(valor, hoje) < IDADE_MINIMA_CLIENTE:
-        raise ValueError(f"O cliente precisa ter pelo menos {IDADE_MINIMA_CLIENTE} anos")
+    if validacao.idade_em(valor, hoje) < IDADE_MINIMA:
+        raise ValueError(f"É preciso ter pelo menos {IDADE_MINIMA} anos")
     return valor
 
 
@@ -74,78 +74,125 @@ def _endereco(valor: str | None) -> str | None:
     return valor
 
 
-# ---------- Admin ----------
+# ---------- Usuários e login ----------
 
 
-class AdminCriar(BaseModel):
-    cpf: str = Field(examples=["529.982.247-25"])
-    email: str = Field(examples=["admin@energia.com"])
-    nome: str = Field(examples=["Maria Souza"])
+class UsuarioCriar(BaseModel):
+    cpf: str = Field(examples=["111.444.777-35"])
+    email: str = Field(examples=["joao@email.com"])
+    nome: str = Field(examples=["João da Silva"])
+    data_nascimento: date = Field(examples=["1990-05-20"])
     senha: str = Field(examples=["Senha@123"])
 
     _v_cpf = field_validator("cpf")(_cpf)
     _v_email = field_validator("email")(_email)
     _v_nome = field_validator("nome")(_nome_pessoa)
-    _v_senha = field_validator("senha")(_senha)
-
-
-class AdminAlterar(BaseModel):
-    email: str | None = None
-    nome: str | None = None
-    senha: str | None = None
-
-    _v_email = field_validator("email")(_email)
-    _v_nome = field_validator("nome")(_nome_pessoa)
-    _v_senha = field_validator("senha")(_senha)
-
-
-class AdminSaida(BaseModel):
-    """A senha (nem o hash) nunca volta na resposta."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-    cpf: str
-    email: str
-    nome: str
-
-
-# ---------- Cliente ----------
-
-
-class ClienteCriar(BaseModel):
-    cpf: str = Field(examples=["111.444.777-35"])
-    email: str = Field(examples=["joao@email.com"])
-    nome: str = Field(examples=["João da Silva"])
-    endereco: str = Field(examples=["Rua Celso Daniel, 12 - Santo André"])
-    data_nascimento: date = Field(examples=["1990-05-20"])
-
-    _v_cpf = field_validator("cpf")(_cpf)
-    _v_email = field_validator("email")(_email)
-    _v_nome = field_validator("nome")(_nome_pessoa)
-    _v_endereco = field_validator("endereco")(_endereco)
     _v_nascimento = field_validator("data_nascimento")(_nascimento)
+    _v_senha = field_validator("senha")(_senha)
 
 
-class ClienteAlterar(BaseModel):
+class UsuarioAlterar(BaseModel):
     email: str | None = None
     nome: str | None = None
-    endereco: str | None = None
     data_nascimento: date | None = None
 
     _v_email = field_validator("email")(_email)
     _v_nome = field_validator("nome")(_nome_pessoa)
-    _v_endereco = field_validator("endereco")(_endereco)
     _v_nascimento = field_validator("data_nascimento")(_nascimento)
 
 
-class ClienteSaida(BaseModel):
+class TrocarSenha(BaseModel):
+    senha_atual: str
+    nova_senha: str
+
+    _v_senha = field_validator("nova_senha")(_senha)
+
+
+class UsuarioSaida(BaseModel):
+    """Os dados do próprio usuário. A senha (nem o hash) nunca volta na resposta."""
+
     model_config = ConfigDict(from_attributes=True)
 
+    id: int
     cpf: str
     email: str
     nome: str
-    endereco: str
     data_nascimento: date
+    papel: str
+
+
+class ContaResumo(BaseModel):
+    """O que o admin vê de uma conta: o suficiente para gerenciar, sem CPF,
+    data de nascimento nem residências."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nome: str
+    email: str
+    papel: str
+    ativo: bool
+
+
+class ContaStatus(BaseModel):
+    ativo: bool
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+# ---------- Residências, membros e convites ----------
+
+
+class ResidenciaCriar(BaseModel):
+    nome: str = Field(examples=["Casa"])
+    endereco: str = Field(examples=["Rua Celso Daniel, 12 - Santo André"])
+
+    _v_nome = field_validator("nome")(_nome_aparelho)
+    _v_endereco = field_validator("endereco")(_endereco)
+
+
+class ResidenciaAlterar(BaseModel):
+    nome: str | None = None
+    endereco: str | None = None
+
+    _v_nome = field_validator("nome")(_nome_aparelho)
+    _v_endereco = field_validator("endereco")(_endereco)
+
+
+class ResidenciaSaida(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    nome: str
+    endereco: str
+    sou_dono: bool
+
+
+class MembroSaida(BaseModel):
+    """Só o nome do membro: CPF, e-mail e nascimento ficam de fora."""
+
+    usuario_id: int
+    nome: str
+    dono: bool
+
+
+class ConviteCriar(BaseModel):
+    email: str = Field(description="E-mail da pessoa convidada (ela já precisa ter conta)")
+
+    _v_email = field_validator("email")(_email)
+
+
+class ConviteSaida(BaseModel):
+    id: int
+    residencia_id: int
+    residencia_nome: str
+    convidado_nome: str
+    status: str
+    criado_em: datetime
+    respondido_em: datetime | None
 
 
 # ---------- Eletrodoméstico ----------
@@ -185,7 +232,7 @@ class EletroSaida(BaseModel):
     eficiencia: str
     potencia_w: float
     horas_uso_dia: float | None
-    cliente_cpf: str
+    residencia_id: int
 
 
 # ---------- Consumo ----------
@@ -204,7 +251,7 @@ class ConsumoAparelho(BaseModel):
 
 
 class ConsumoResidencia(BaseModel):
-    cliente_cpf: str
+    residencia_id: int
     dias: int
     tarifa_kwh: float
     consumo_total_kwh: float
