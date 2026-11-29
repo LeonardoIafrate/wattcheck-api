@@ -1,15 +1,23 @@
-"""Cria o banco e cadastra uma casa de exemplo para testar a API pelo Swagger.
+"""Cria o banco com dados de exemplo para testar a API pelo Swagger.
 
 Uso: python -m scripts.popular_banco
+
+Contas criadas (senha de todas: Senha@123):
+  joao@email.com   dono da "Casa da família Silva", com 6 aparelhos
+  maria@email.com  membro da casa do João (convite aceito)
+  pedro@email.com  convidado pelo João, com o convite ainda pendente
+  admin@energia.com administrador
 """
 
 from datetime import date
+
+from sqlalchemy import select
 
 from app import models
 from app.database import Base, SessionLocal, engine
 from app.seguranca import hash_senha
 
-CPF_CLIENTE = "11144477735"
+SENHA = "Senha@123"
 
 APARELHOS = [
     ("Chuveiro elétrico", "Lorenzetti", "Acqua Ultra", "E", 6800, 0.5),
@@ -21,35 +29,48 @@ APARELHOS = [
 ]
 
 
+def _usuario(cpf, email, nome, nascimento, papel=models.PAPEL_CLIENTE):
+    return models.Usuario(
+        cpf=cpf,
+        email=email,
+        nome=nome,
+        data_nascimento=nascimento,
+        senha_hash=hash_senha(SENHA),
+        papel=papel,
+    )
+
+
 def main() -> None:
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
-        if db.get(models.Cliente, CPF_CLIENTE):
+        if db.scalar(select(models.Usuario).where(models.Usuario.email == "joao@email.com")):
             print("O banco já tem os dados de exemplo.")
             return
 
-        db.add(
-            models.Admin(
-                cpf="52998224725",
-                email="admin@energia.com",
-                nome="Maria Souza",
-                senha_hash=hash_senha("Senha@123"),
-            )
+        joao = _usuario("11144477735", "joao@email.com", "João da Silva", date(1990, 5, 20))
+        maria = _usuario("52998224725", "maria@email.com", "Maria da Silva", date(1992, 8, 3))
+        pedro = _usuario("39053344705", "pedro@email.com", "Pedro Souza", date(2001, 1, 15))
+        admin = _usuario(
+            "98765432100", "admin@energia.com", "Ana Admin", date(1985, 3, 10), models.PAPEL_ADMIN
         )
-        cliente = models.Cliente(
-            cpf=CPF_CLIENTE,
-            email="joao@email.com",
-            nome="João da Silva",
-            endereco="Rua Celso Daniel, 12 - Santo André",
-            data_nascimento=date(1990, 5, 20),
-        )
-        cliente.eletrodomesticos = [
+        db.add_all([joao, maria, pedro, admin])
+        db.flush()
+
+        casa = models.Residencia(nome="Casa da família Silva", endereco="Rua Celso Daniel, 12 - Santo André")
+        casa.dono_id = joao.id
+        casa.membros = [models.Membro(usuario_id=joao.id), models.Membro(usuario_id=maria.id)]
+        casa.eletrodomesticos = [
             models.Eletrodomestico(nome=n, marca=m, modelo=mod, eficiencia=ef, potencia_w=w, horas_uso_dia=h)
             for n, m, mod, ef, w, h in APARELHOS
         ]
-        db.add(cliente)
+        casa.convites = [
+            models.Convite(convidado_id=maria.id, status=models.CONVITE_ACEITO),
+            models.Convite(convidado_id=pedro.id, status=models.CONVITE_PENDENTE),
+        ]
+        db.add(casa)
         db.commit()
-        print(f"Dados de exemplo criados. Teste GET /clientes/{CPF_CLIENTE}/consumo")
+        print("Dados de exemplo criados.")
+        print(f"Entre com joao@email.com / {SENHA} e teste GET /residencias/{casa.id}/consumo")
 
 
 if __name__ == "__main__":
