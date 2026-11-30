@@ -1,4 +1,6 @@
+import unicodedata
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
@@ -9,6 +11,7 @@ from app.auth import residencia_do_dono, residencia_do_membro, usuario_atual
 from app.database import get_db
 from app.routers.comum import aplicar_alteracoes, salvar
 from app.routers.convites import convite_saida
+from app.validacao import EFICIENCIAS
 
 router = APIRouter(prefix="/residencias")
 
@@ -256,15 +259,60 @@ def listar_convites_enviados(
     tags=["Eletrodomésticos"],
 )
 def listar_eletrodomesticos(
-    residencia_id: int, usuario: models.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)
+    residencia_id: int,
+    busca: str | None = Query(None, max_length=60, description="Parte do nome, da marca ou do modelo"),
+    ordem: Literal["cadastro", "nome", "uso", "selo", "consumo"] = Query(
+        "cadastro", description="uso = horas por dia; consumo = kWh gastos (o mesmo que o peso na conta)"
+    ),
+    direcao: Literal["asc", "desc"] | None = Query(
+        None, description="Se vazio: consumo e uso do maior para o menor; o resto em ordem crescente"
+    ),
+    usuario: models.Usuario = Depends(usuario_atual),
+    db: Session = Depends(get_db),
 ):
+    """Lista os aparelhos da casa, com busca e ordenação.
+
+    O selo vai do mais eficiente (A+++) ao menos eficiente (G) na ordem crescente.
+    Aparelhos sem horas de uso ficam sempre no fim quando a ordem é por uso ou consumo."""
     residencia_do_membro(db, residencia_id, usuario)
-    consulta = (
-        select(models.Eletrodomestico)
-        .where(models.Eletrodomestico.residencia_id == residencia_id)
-        .order_by(models.Eletrodomestico.id)
-    )
-    return db.scalars(consulta).all()
+    consulta = select(models.Eletrodomestico).where(models.Eletrodomestico.residencia_id == residencia_id)
+    aparelhos = list(db.scalars(consulta.order_by(models.Eletrodomestico.id)).all())
+
+    if busca and busca.strip():
+        termo = _sem_acento(busca)
+        aparelhos = [
+            a for a in aparelhos if any(termo in _sem_acento(campo) for campo in (a.nome, a.marca, a.modelo))
+        ]
+
+    if direcao is None:
+        direcao = "desc" if ordem in ("uso", "consumo") else "asc"
+    return ordenar_aparelhos(aparelhos, ordem, direcao == "desc")
+
+
+def _sem_acento(texto: str) -> str:
+    """Minúsculas e sem acento, para "geladeira" achar "Geladeira" e "maquina" achar "Máquina"."""
+    decomposto = unicodedata.normalize("NFD", texto.strip().lower())
+    return "".join(c for c in decomposto if not unicodedata.combining(c))
+
+
+def ordenar_aparelhos(
+    aparelhos: list[models.Eletrodomestico], ordem: str, decrescente: bool
+) -> list[models.Eletrodomestico]:
+    if ordem == "cadastro":
+        return sorted(aparelhos, key=lambda a: a.id, reverse=decrescente)
+    if ordem == "nome":
+        return sorted(aparelhos, key=lambda a: (_sem_acento(a.nome), a.id), reverse=decrescente)
+    if ordem == "selo":
+        return sorted(aparelhos, key=lambda a: (EFICIENCIAS.index(a.eficiencia), a.id), reverse=decrescente)
+
+    # uso e consumo: quem não tem horas de uso não entra na ordenação e vai para o fim
+    def valor(a: models.Eletrodomestico) -> float:
+        return a.horas_uso_dia if ordem == "uso" else calculos.consumo_kwh(a.potencia_w, a.horas_uso_dia, 1)
+
+    com_horas = [a for a in aparelhos if a.horas_uso_dia is not None]
+    sem_horas = [a for a in aparelhos if a.horas_uso_dia is None]
+    com_horas.sort(key=lambda a: (-valor(a) if decrescente else valor(a), a.id))
+    return com_horas + sem_horas
 
 
 @router.post(

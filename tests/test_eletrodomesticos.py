@@ -98,3 +98,99 @@ def test_consumo_da_casa_ordena_do_mais_caro_e_avisa_quem_ficou_de_fora(api):
 def test_estimar_potencia_pelo_consumo_mensal(api):
     corpo = api.get("/calculos/potencia", params={"consumo_kwh_mes": 54, "horas_por_dia": 24}).json()
     assert corpo["potencia_w"] == 75.0
+
+
+# ---------- busca e ordenação da lista ----------
+
+MAQUINA = {
+    "nome": "Máquina de lavar",
+    "marca": "Electrolux",
+    "modelo": "LES09",
+    "eficiencia": "A+++",
+    "potencia_w": 500,
+    "horas_uso_dia": 1,
+}
+FERRO = {  # sem horas de uso
+    "nome": "Ferro de passar",
+    "marca": "Philips",
+    "modelo": "GC1905",
+    "eficiencia": "B",
+    "potencia_w": 1200,
+}
+
+
+def _casa_com_quatro(api):
+    joao, casa = _casa(api)
+    for aparelho in (CHUVEIRO, GELADEIRA, MAQUINA, FERRO):
+        api.eletro(joao, casa["id"], aparelho)
+    return joao, casa
+
+
+def _nomes(api, joao, casa, **params):
+    resposta = api.get(f"/residencias/{casa['id']}/eletrodomesticos", joao, params=params)
+    assert resposta.status_code == 200
+    return [e["nome"] for e in resposta.json()]
+
+
+def test_busca_por_nome_marca_ou_modelo_sem_ligar_para_acento(api):
+    joao, casa = _casa_com_quatro(api)
+    assert _nomes(api, joao, casa, busca="maquina") == ["Máquina de lavar"]
+    assert _nomes(api, joao, casa, busca="BRASTEMP") == ["Geladeira"]
+    assert _nomes(api, joao, casa, busca="gc19") == ["Ferro de passar"]
+    assert _nomes(api, joao, casa, busca="micro-ondas") == []
+
+
+def test_ordena_por_consumo_do_maior_para_o_menor_e_sem_horas_no_fim(api):
+    joao, casa = _casa_com_quatro(api)
+    esperado = ["Chuveiro elétrico", "Geladeira", "Máquina de lavar", "Ferro de passar"]
+    assert _nomes(api, joao, casa, ordem="consumo") == esperado
+    assert _nomes(api, joao, casa, ordem="consumo", direcao="asc") == [
+        "Máquina de lavar",
+        "Geladeira",
+        "Chuveiro elétrico",
+        "Ferro de passar",
+    ]
+
+
+def test_ordena_por_uso(api):
+    joao, casa = _casa_com_quatro(api)
+    assert _nomes(api, joao, casa, ordem="uso") == [
+        "Geladeira",
+        "Máquina de lavar",
+        "Chuveiro elétrico",
+        "Ferro de passar",
+    ]
+
+
+def test_ordena_por_selo_nos_dois_sentidos(api):
+    joao, casa = _casa_com_quatro(api)
+    assert _nomes(api, joao, casa, ordem="selo") == [
+        "Máquina de lavar",
+        "Geladeira",
+        "Ferro de passar",
+        "Chuveiro elétrico",
+    ]
+    assert _nomes(api, joao, casa, ordem="selo", direcao="desc") == [
+        "Chuveiro elétrico",
+        "Ferro de passar",
+        "Geladeira",
+        "Máquina de lavar",
+    ]
+
+
+def test_ordena_por_nome_e_busca_junto(api):
+    joao, casa = _casa_com_quatro(api)
+    assert _nomes(api, joao, casa, ordem="nome") == [
+        "Chuveiro elétrico",
+        "Ferro de passar",
+        "Geladeira",
+        "Máquina de lavar",
+    ]
+    assert _nomes(api, joao, casa, busca="e", ordem="nome", direcao="desc")[0] == "Máquina de lavar"
+
+
+def test_ordem_invalida_retorna_422(api):
+    joao, casa = _casa(api)
+    url = f"/residencias/{casa['id']}/eletrodomesticos"
+    assert api.get(url, joao, params={"ordem": "preco"}).status_code == 422
+    assert api.get(url, joao, params={"direcao": "cima"}).status_code == 422
