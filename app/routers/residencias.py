@@ -40,7 +40,7 @@ def criar_residencia(
     db: Session = Depends(get_db),
 ):
     residencia = models.Residencia(nome=dados.nome, endereco=dados.endereco, dono_id=usuario.id)
-    residencia.membros.append(models.Membro(usuario_id=usuario.id))
+    residencia.membros.append(models.Membro(usuario_id=usuario.id, entrou_em=datetime.now()))
     db.add(residencia)
     db.commit()
     return _saida(residencia, usuario)
@@ -104,6 +104,35 @@ def excluir_residencia(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.put(
+    "/{residencia_id}/dono",
+    response_model=schemas.ResidenciaSaida,
+    summary="Passa a casa para outro membro (só o dono)",
+    tags=RESIDENCIAS,
+)
+def passar_casa(
+    residencia_id: int,
+    dados: schemas.NovoDono,
+    usuario: models.Usuario = Depends(usuario_atual),
+    db: Session = Depends(get_db),
+):
+    """O novo dono precisa já fazer parte da família. Quem passou a casa continua
+    como membro e pode sair depois, se quiser."""
+    residencia = residencia_do_dono(db, residencia_id, usuario)
+    if dados.usuario_id == usuario.id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Você já é o dono desta casa")
+    vinculo = db.get(models.Membro, (residencia_id, dados.usuario_id))
+    if vinculo is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Esta pessoa não faz parte da família"
+        )
+    if not vinculo.usuario.ativo:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Esta conta está bloqueada")
+    residencia.dono_id = dados.usuario_id
+    db.commit()
+    return _saida(residencia, usuario)
+
+
 # ---------- Membros ----------
 
 
@@ -140,7 +169,7 @@ def remover_membro(
     db: Session = Depends(get_db),
 ):
     """Qualquer membro pode sair (use o próprio id). Só o dono remove outras pessoas.
-    O dono não sai da própria residência: para isso, exclua a residência."""
+    O dono não sai da própria residência: antes, passe a casa para outro membro."""
     residencia = residencia_do_membro(db, residencia_id, usuario)
     if usuario_id != usuario.id and residencia.dono_id != usuario.id:
         raise HTTPException(
@@ -149,7 +178,7 @@ def remover_membro(
     if usuario_id == residencia.dono_id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="O dono não pode sair da própria residência. Exclua a residência se quiser.",
+            detail="O dono não pode sair da própria residência. Passe a casa para outro membro antes.",
         )
     vinculo = db.get(models.Membro, (residencia_id, usuario_id))
     if vinculo is None:

@@ -65,7 +65,9 @@ def aceitar(convite_id: int, usuario: models.Usuario = Depends(usuario_atual), d
     convite.status = models.CONVITE_ACEITO
     convite.respondido_em = datetime.now()
     if db.get(models.Membro, (convite.residencia_id, usuario.id)) is None:
-        db.add(models.Membro(residencia_id=convite.residencia_id, usuario_id=usuario.id))
+        vinculo = models.Membro(residencia_id=convite.residencia_id, usuario_id=usuario.id)
+        vinculo.entrou_em = datetime.now()
+        db.add(vinculo)
     db.commit()
     return convite_saida(convite)
 

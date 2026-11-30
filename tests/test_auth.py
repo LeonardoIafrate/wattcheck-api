@@ -96,3 +96,10 @@ def test_excluir_minha_conta(api):
     joao = api.conta(JOAO)
     assert api.delete("/usuarios/me", joao).status_code == 204
     assert api.get("/usuarios/me", joao).status_code == 401
+
+
+def test_login_fica_fora_do_swagger_mas_continua_no_authorize(api):
+    esquema = api.client.get("/openapi.json").json()
+    assert "/auth/login" not in esquema["paths"]
+    fluxo = esquema["components"]["securitySchemes"]["OAuth2PasswordBearer"]["flows"]["password"]
+    assert fluxo["tokenUrl"] == "/auth/login"

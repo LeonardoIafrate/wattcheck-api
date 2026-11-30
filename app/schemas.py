@@ -179,6 +179,10 @@ class MembroSaida(BaseModel):
     dono: bool
 
 
+class NovoDono(BaseModel):
+    usuario_id: int = Field(description="Id de um membro da família (veja em /residencias/{id}/membros)")
+
+
 class ConviteCriar(BaseModel):
     email: str = Field(description="E-mail da pessoa convidada (ela já precisa ter conta)")
 

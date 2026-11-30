@@ -28,6 +28,22 @@ def aplicar_alteracoes(objeto, dados: dict, campos_opcionais: frozenset[str] = f
         setattr(objeto, campo, valor)
 
 
+def passar_residencias_adiante(db: Session, conta: models.Usuario) -> None:
+    """Antes de excluir uma conta: cada casa de que ela é dona passa para o membro
+    que está na família há mais tempo. Casa sem outros membros é excluída."""
+    casas = db.scalars(select(models.Residencia).where(models.Residencia.dono_id == conta.id)).all()
+    for casa in casas:
+        outros = sorted(
+            (m for m in casa.membros if m.usuario_id != conta.id),
+            key=lambda m: (m.entrou_em, m.usuario_id),
+        )
+        if outros:
+            casa.dono_id = outros[0].usuario_id
+        else:
+            db.delete(casa)
+    db.flush()
+
+
 def garante_outro_admin(db: Session, conta: models.Usuario) -> None:
     """Impede bloquear ou excluir o último administrador ativo."""
     if not conta.is_admin:

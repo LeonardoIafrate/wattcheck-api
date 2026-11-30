@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.auth import admin_atual
 from app.database import get_db
-from app.routers.comum import garante_outro_admin, salvar
+from app.routers.comum import garante_outro_admin, passar_residencias_adiante, salvar
 from app.seguranca import hash_senha
 
 router = APIRouter(prefix="/admin", tags=["Administração"])
@@ -68,6 +68,7 @@ def alterar_status(
 def excluir_conta(usuario_id: int, _: models.Usuario = Depends(admin_atual), db: Session = Depends(get_db)):
     conta = _conta(db, usuario_id)
     garante_outro_admin(db, conta)
+    passar_residencias_adiante(db, conta)
     db.delete(conta)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -59,3 +59,15 @@ def test_nao_da_para_ficar_sem_admin(api):
     assert api.patch(f"/admin/contas/{admin_id}", admin, json={"ativo": False}).status_code == 409
     assert api.delete(f"/admin/contas/{admin_id}", admin).status_code == 409
     assert api.delete("/usuarios/me", admin).status_code == 409
+
+
+def test_admin_exclui_dono_e_a_casa_passa_para_a_familia(api):
+    admin = api.criar_admin_direto()
+    joao, maria = api.conta(JOAO), api.conta(MARIA)
+    casa = api.casa(joao)
+    convite = api.convidar(joao, casa["id"], MARIA["email"])
+    api.post(f"/convites/{convite['id']}/aceitar", maria)
+    joao_id = api.get("/usuarios/me", joao).json()["id"]
+
+    assert api.delete(f"/admin/contas/{joao_id}", admin).status_code == 204
+    assert api.get(f"/residencias/{casa['id']}", maria).json()["sou_dono"] is True

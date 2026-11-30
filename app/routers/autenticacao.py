@@ -33,7 +33,12 @@ def registrar(dados: schemas.UsuarioCriar, db: Session = Depends(get_db)):
     return usuario
 
 
-@router.post("/login", response_model=schemas.Token, summary="Entra com e-mail e senha")
+@router.post(
+    "/login",
+    response_model=schemas.Token,
+    summary="Entra com e-mail e senha",
+    include_in_schema=False,  # o botão Authorize do Swagger já chama esta rota
+)
 def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """Use o e-mail no campo `username`. Devolve o token para enviar no cabeçalho
     `Authorization: Bearer <token>` (no Swagger, use o botão Authorize)."""

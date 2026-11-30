@@ -62,6 +62,7 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`.
 | Cadastrar, editar e excluir aparelhos | ✓ | ✓ | | |
 | Alterar ou excluir a casa | ✓ | | | |
 | Convidar, cancelar convite e remover membros | ✓ | | | |
+| Passar a casa para outro membro | ✓ | | | |
 | Sair da família | | ✓ | | |
 | Ver os dados pessoais de outra pessoa | | | | |
 | Listar, bloquear e excluir contas, criar admins | | | ✓ | |
@@ -71,6 +72,8 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`.
 - Os membros veem só o **nome** uns dos outros. CPF, e-mail e data de nascimento nunca aparecem.
 - O administrador vê só nome, e-mail, papel e status de cada conta. Ele não vê CPF, data de nascimento nem casa de ninguém.
 - Para quem não é da família, a casa e os aparelhos respondem **404**, como se não existissem.
+- O dono não sai da própria casa: antes, ele passa a casa para outro membro.
+- Se a conta do dono for excluída, a casa passa para o membro que está na família há mais tempo. Se não houver outro membro, a casa e os aparelhos são excluídos.
 - O sistema não deixa bloquear nem excluir o último administrador ativo.
 
 ## Endpoints
@@ -78,11 +81,12 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`.
 | Método | Rota | O que faz |
 |---|---|---|
 | POST | `/auth/registro` | Cria uma conta (sempre como cliente) |
-| POST | `/auth/login` | Entra com e-mail e senha e recebe o token |
+| POST | `/auth/login` | Entra com e-mail e senha e recebe o token (fora da lista do Swagger: lá, use o botão **Authorize**) |
 | GET / PATCH / DELETE | `/usuarios/me` | Mostra, altera ou exclui a própria conta |
 | PUT | `/usuarios/me/senha` | Troca a senha |
 | GET / POST | `/residencias` | Lista as minhas casas ou cria uma |
 | GET / PATCH / DELETE | `/residencias/{id}` | Mostra, altera ou exclui uma casa |
+| PUT | `/residencias/{id}/dono` | Passa a casa para outro membro da família (dono) |
 | GET | `/residencias/{id}/membros` | Lista quem faz parte da família |
 | DELETE | `/residencias/{id}/membros/{usuario_id}` | Sai da família ou remove um membro |
 | GET / POST | `/residencias/{id}/convites` | Lista ou envia convites (dono) |

@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.auth import usuario_atual
 from app.database import get_db
-from app.routers.comum import aplicar_alteracoes, garante_outro_admin, salvar
+from app.routers.comum import aplicar_alteracoes, garante_outro_admin, passar_residencias_adiante, salvar
 from app.seguranca import hash_senha, verificar_senha
 
 router = APIRouter(prefix="/usuarios/me", tags=["Minha conta"])
@@ -41,9 +41,10 @@ def trocar_senha(
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT, summary="Exclui a minha conta")
 def excluir_minha_conta(usuario: models.Usuario = Depends(usuario_atual), db: Session = Depends(get_db)):
-    """Exclui a conta, as residências de que a pessoa é dona (com os aparelhos) e
-    a participação dela nas outras famílias."""
+    """Exclui a conta e a participação da pessoa nas famílias. Cada casa de que ela é dona
+    passa para o membro que está na família há mais tempo; casa sem outros membros é excluída."""
     garante_outro_admin(db, usuario)
+    passar_residencias_adiante(db, usuario)
     db.delete(usuario)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

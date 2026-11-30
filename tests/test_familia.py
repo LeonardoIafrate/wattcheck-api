@@ -1,3 +1,4 @@
+from app import models
 from tests.conftest import CASA, CHUVEIRO, JOAO, MARIA, PEDRO
 
 
@@ -170,7 +171,57 @@ def test_excluir_a_casa_apaga_aparelhos_e_tira_os_membros(api):
     assert api.get(f"/eletrodomesticos/{eletro['id']}", joao).status_code == 404
 
 
-def test_excluir_a_conta_do_dono_apaga_a_casa(api):
+def test_excluir_a_conta_do_dono_passa_a_casa_para_o_membro_mais_antigo(api):
     joao, maria, casa = _familia(api)
-    api.delete("/usuarios/me", joao)
+    pedro = api.conta(PEDRO)
+    convite = api.convidar(joao, casa["id"], PEDRO["email"])
+    api.post(f"/convites/{convite['id']}/aceitar", pedro)
+    eletro = api.eletro(joao, casa["id"], CHUVEIRO)
+
+    assert api.delete("/usuarios/me", joao).status_code == 204
+
+    assert api.get(f"/residencias/{casa['id']}", maria).json()["sou_dono"] is True
+    assert api.get(f"/residencias/{casa['id']}", pedro).json()["sou_dono"] is False
+    assert api.get(f"/eletrodomesticos/{eletro['id']}", maria).status_code == 200
+    membros = api.get(f"/residencias/{casa['id']}/membros", pedro).json()
+    assert [(m["nome"], m["dono"]) for m in membros] == [("Maria da Silva", True), ("Pedro Souza", False)]
+
+
+def test_excluir_a_conta_do_dono_sem_familia_apaga_a_casa(api):
+    joao = api.conta(JOAO)
+    casa = api.casa(joao)
+    eletro = api.eletro(joao, casa["id"], CHUVEIRO)
+    assert api.delete("/usuarios/me", joao).status_code == 204
+
+    maria = api.conta(MARIA)
     assert api.get("/residencias", maria).json() == []
+    with api.sessao() as db:
+        assert db.get(models.Residencia, casa["id"]) is None
+        assert db.get(models.Eletrodomestico, eletro["id"]) is None
+
+
+def test_dono_passa_a_casa_para_um_membro(api):
+    joao, maria, casa = _familia(api)
+    maria_id = api.get("/usuarios/me", maria).json()["id"]
+
+    resposta = api.put(f"/residencias/{casa['id']}/dono", joao, json={"usuario_id": maria_id})
+    assert resposta.status_code == 200
+    assert resposta.json()["sou_dono"] is False
+
+    assert api.get(f"/residencias/{casa['id']}", maria).json()["sou_dono"] is True
+    assert api.patch(f"/residencias/{casa['id']}", joao, json={"nome": "Outra"}).status_code == 403
+    joao_id = api.get("/usuarios/me", joao).json()["id"]
+    assert api.delete(f"/residencias/{casa['id']}/membros/{joao_id}", joao).status_code == 204
+
+
+def test_regras_para_passar_a_casa(api):
+    joao, maria, casa = _familia(api)
+    pedro = api.conta(PEDRO)
+    contas = [api.get("/usuarios/me", h).json() for h in (joao, maria, pedro)]
+    ids = {c["nome"]: c["id"] for c in contas}
+    rota = f"/residencias/{casa['id']}/dono"
+
+    assert api.put(rota, maria, json={"usuario_id": ids["Maria da Silva"]}).status_code == 403
+    assert api.put(rota, pedro, json={"usuario_id": ids["Pedro Souza"]}).status_code == 404
+    assert api.put(rota, joao, json={"usuario_id": ids["João da Silva"]}).status_code == 409
+    assert api.put(rota, joao, json={"usuario_id": ids["Pedro Souza"]}).status_code == 404
