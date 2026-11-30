@@ -252,6 +252,12 @@ def listar_convites_enviados(
 # ---------- Eletrodomésticos da residência ----------
 
 
+BUSCA = Query(None, max_length=60, description="Parte do nome, da marca ou do modelo (sem ligar para acento)")
+DIRECAO = Query(None, description="Se vazio: consumo e uso do maior para o menor; o resto em ordem crescente")
+Ordem = Literal["cadastro", "nome", "uso", "selo", "consumo"]
+AJUDA_ORDEM = "uso = horas por dia; consumo = kWh gastos, o mesmo que R$/mês e o peso na conta"
+
+
 @router.get(
     "/{residencia_id}/eletrodomesticos",
     response_model=list[schemas.EletroSaida],
@@ -260,13 +266,9 @@ def listar_convites_enviados(
 )
 def listar_eletrodomesticos(
     residencia_id: int,
-    busca: str | None = Query(None, max_length=60, description="Parte do nome, da marca ou do modelo"),
-    ordem: Literal["cadastro", "nome", "uso", "selo", "consumo"] = Query(
-        "cadastro", description="uso = horas por dia; consumo = kWh gastos (o mesmo que o peso na conta)"
-    ),
-    direcao: Literal["asc", "desc"] | None = Query(
-        None, description="Se vazio: consumo e uso do maior para o menor; o resto em ordem crescente"
-    ),
+    busca: str | None = BUSCA,
+    ordem: Ordem = Query("cadastro", description=AJUDA_ORDEM),
+    direcao: Literal["asc", "desc"] | None = DIRECAO,
     usuario: models.Usuario = Depends(usuario_atual),
     db: Session = Depends(get_db),
 ):
@@ -274,19 +276,21 @@ def listar_eletrodomesticos(
 
     O selo vai do mais eficiente (A+++) ao menos eficiente (G) na ordem crescente.
     Aparelhos sem horas de uso ficam sempre no fim quando a ordem é por uso ou consumo."""
-    residencia_do_membro(db, residencia_id, usuario)
-    consulta = select(models.Eletrodomestico).where(models.Eletrodomestico.residencia_id == residencia_id)
-    aparelhos = list(db.scalars(consulta.order_by(models.Eletrodomestico.id)).all())
+    residencia = residencia_do_membro(db, residencia_id, usuario)
+    return filtrar_e_ordenar(residencia.eletrodomesticos, busca, ordem, direcao)
 
+
+def filtrar_e_ordenar(
+    aparelhos: list[models.Eletrodomestico], busca: str | None, ordem: str, direcao: str | None
+) -> list[models.Eletrodomestico]:
     if busca and busca.strip():
         termo = _sem_acento(busca)
         aparelhos = [
             a for a in aparelhos if any(termo in _sem_acento(campo) for campo in (a.nome, a.marca, a.modelo))
         ]
-
     if direcao is None:
         direcao = "desc" if ordem in ("uso", "consumo") else "asc"
-    return ordenar_aparelhos(aparelhos, ordem, direcao == "desc")
+    return ordenar_aparelhos(list(aparelhos), ordem, direcao == "desc")
 
 
 def _sem_acento(texto: str) -> str:
@@ -346,41 +350,46 @@ def consumo_da_residencia(
     residencia_id: int,
     dias: int = Query(30, ge=1, le=366, description="Período do cálculo em dias"),
     tarifa: float | None = Query(None, ge=0, description="R$ por kWh. Se vazio, usa a tarifa padrão"),
+    busca: str | None = BUSCA,
+    ordem: Ordem = Query("consumo", description=AJUDA_ORDEM),
+    direcao: Literal["asc", "desc"] | None = DIRECAO,
     usuario: models.Usuario = Depends(usuario_atual),
     db: Session = Depends(get_db),
 ):
     """Soma o consumo de todos os aparelhos da casa que têm horas de uso cadastradas
-    e mostra quais pesam mais na conta."""
+    e mostra quanto cada um pesa na conta.
+
+    A busca e a ordem mudam só a lista de aparelhos: os totais são sempre da casa inteira."""
     residencia = residencia_do_membro(db, residencia_id, usuario)
     tarifa_kwh = config.TARIFA_KWH if tarifa is None else tarifa
 
-    aparelhos, sem_horas = [], []
-    for eletro in sorted(residencia.eletrodomesticos, key=lambda e: e.id):
-        if eletro.horas_uso_dia is None:
-            sem_horas.append(eletro.id)
-            continue
+    def linha(eletro: models.Eletrodomestico) -> schemas.ConsumoAparelho:
         kwh = calculos.consumo_kwh(eletro.potencia_w, eletro.horas_uso_dia, dias)
-        aparelhos.append(
-            schemas.ConsumoAparelho(
-                eletrodomestico_id=eletro.id,
-                nome=eletro.nome,
-                modelo=eletro.modelo,
-                potencia_w=eletro.potencia_w,
-                horas_por_dia=eletro.horas_uso_dia,
-                dias=dias,
-                tarifa_kwh=tarifa_kwh,
-                consumo_kwh=round(kwh, 2),
-                custo_reais=round(calculos.custo_reais(kwh, tarifa_kwh), 2),
-            )
+        return schemas.ConsumoAparelho(
+            eletrodomestico_id=eletro.id,
+            nome=eletro.nome,
+            marca=eletro.marca,
+            modelo=eletro.modelo,
+            eficiencia=eletro.eficiencia,
+            potencia_w=eletro.potencia_w,
+            horas_por_dia=eletro.horas_uso_dia,
+            dias=dias,
+            tarifa_kwh=tarifa_kwh,
+            consumo_kwh=round(kwh, 2),
+            custo_reais=round(calculos.custo_reais(kwh, tarifa_kwh), 2),
         )
-    aparelhos.sort(key=lambda a: a.custo_reais, reverse=True)
+
+    com_horas = [e for e in residencia.eletrodomesticos if e.horas_uso_dia is not None]
+    todos = [linha(e) for e in com_horas]
+    aparelhos = [linha(e) for e in filtrar_e_ordenar(com_horas, busca, ordem, direcao)]
+    sem_horas = sorted(e.id for e in residencia.eletrodomesticos if e.horas_uso_dia is None)
 
     return schemas.ConsumoResidencia(
         residencia_id=residencia_id,
         dias=dias,
         tarifa_kwh=tarifa_kwh,
-        consumo_total_kwh=round(sum(a.consumo_kwh for a in aparelhos), 2),
-        custo_total_reais=round(sum(a.custo_reais for a in aparelhos), 2),
+        consumo_total_kwh=round(sum(a.consumo_kwh for a in todos), 2),
+        custo_total_reais=round(sum(a.custo_reais for a in todos), 2),
         aparelhos=aparelhos,
         sem_horas_de_uso=sem_horas,
     )

@@ -245,7 +245,9 @@ class EletroSaida(BaseModel):
 class ConsumoAparelho(BaseModel):
     eletrodomestico_id: int
     nome: str
+    marca: str
     modelo: str
+    eficiencia: str
     potencia_w: float
     horas_por_dia: float
     dias: int
@@ -260,7 +262,9 @@ class ConsumoResidencia(BaseModel):
     tarifa_kwh: float
     consumo_total_kwh: float
     custo_total_reais: float
-    aparelhos: list[ConsumoAparelho] = Field(description="Do maior para o menor custo")
+    aparelhos: list[ConsumoAparelho] = Field(
+        description="Na ordem pedida (padrão: do maior para o menor custo). A busca filtra só esta lista"
+    )
     sem_horas_de_uso: list[int] = Field(
         description="IDs dos aparelhos que ficaram de fora do total porque não têm horas_uso_dia"
     )

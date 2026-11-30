@@ -194,3 +194,20 @@ def test_ordem_invalida_retorna_422(api):
     url = f"/residencias/{casa['id']}/eletrodomesticos"
     assert api.get(url, joao, params={"ordem": "preco"}).status_code == 422
     assert api.get(url, joao, params={"direcao": "cima"}).status_code == 422
+
+
+def test_consumo_da_casa_ordena_e_busca_sem_mudar_o_total(api):
+    joao, casa = _casa_com_quatro(api)
+    url = f"/residencias/{casa['id']}/consumo"
+    padrao = api.get(url, joao).json()
+    assert [a["nome"] for a in padrao["aparelhos"]] == ["Chuveiro elétrico", "Geladeira", "Máquina de lavar"]
+    assert padrao["aparelhos"][0]["eficiencia"] == "E"
+    assert padrao["aparelhos"][0]["marca"] == "Lorenzetti"
+
+    por_selo = api.get(url, joao, params={"ordem": "selo"}).json()
+    assert [a["eficiencia"] for a in por_selo["aparelhos"]] == ["A+++", "A", "E"]
+
+    filtrado = api.get(url, joao, params={"busca": "geladeira"}).json()
+    assert [a["nome"] for a in filtrado["aparelhos"]] == ["Geladeira"]
+    assert filtrado["custo_total_reais"] == padrao["custo_total_reais"]
+    assert filtrado["sem_horas_de_uso"] == padrao["sem_horas_de_uso"] != []

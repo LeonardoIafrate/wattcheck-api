@@ -96,7 +96,7 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`.
 | GET / POST | `/residencias/{id}/eletrodomesticos?busca=&ordem=&direcao=` | Lista (com busca e ordenação) ou cadastra aparelhos da casa |
 | GET / PATCH / DELETE | `/eletrodomesticos/{id}` | Busca, altera ou exclui um aparelho |
 | GET | `/eletrodomesticos/{id}/consumo?horas=&minutos=&dias=&tarifa=` | Consumo e custo de um aparelho |
-| GET | `/residencias/{id}/consumo?dias=30&tarifa=` | Consumo e custo total da casa, por aparelho |
+| GET | `/residencias/{id}/consumo?dias=30&tarifa=&busca=&ordem=&direcao=` | Consumo e custo total da casa, por aparelho, com busca e ordenação |
 | GET | `/calculos/potencia?consumo_kwh_mes=&horas_por_dia=` | Estima a potência a partir do consumo da etiqueta |
 | POST | `/admin/admins` | Cria um administrador (só admin) |
 | GET | `/admin/contas` | Lista as contas (só admin) |
@@ -131,13 +131,13 @@ Aparelhos sem `horas_uso_dia` ficam fora do total e aparecem em `sem_horas_de_us
 
 ### Busca e ordem dos aparelhos
 
-`GET /residencias/{id}/eletrodomesticos` aceita:
+`GET /residencias/{id}/consumo` (a tabela do painel, com kWh e R$ por aparelho) e `GET /residencias/{id}/eletrodomesticos` aceitam:
 
 - `busca`: parte do nome, da marca ou do modelo, sem diferenciar maiúsculas nem acentos (`maquina` acha "Máquina de lavar");
-- `ordem`: `cadastro` (padrão), `nome`, `uso` (horas por dia), `selo` ou `consumo` (kWh, o mesmo que o peso na conta);
+- `ordem`: `nome`, `uso` (horas por dia), `selo`, `consumo` (kWh, que é o mesmo que R$/mês e o peso na conta) ou `cadastro`. O padrão é `consumo` no consumo da casa e `cadastro` na lista;
 - `direcao`: `asc` ou `desc`. Sem ela, `uso` e `consumo` vêm do maior para o menor e o resto em ordem crescente.
 
-O selo crescente vai de A+++ (mais eficiente) até G. Na ordem por `uso` ou `consumo`, os aparelhos sem horas de uso ficam sempre no fim.
+O selo crescente vai de A+++ (mais eficiente) até G. Na ordem por `uso` ou `consumo`, os aparelhos sem horas de uso ficam sempre no fim. No consumo da casa, a busca e a ordem mudam só a lista: os totais continuam sendo da casa inteira.
 
 ## Regras de cálculo
 

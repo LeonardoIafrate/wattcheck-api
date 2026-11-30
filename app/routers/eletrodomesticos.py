@@ -101,7 +101,9 @@ def consumo_do_aparelho(
     return schemas.ConsumoAparelho(
         eletrodomestico_id=eletro.id,
         nome=eletro.nome,
+        marca=eletro.marca,
         modelo=eletro.modelo,
+        eficiencia=eletro.eficiencia,
         potencia_w=eletro.potencia_w,
         horas_por_dia=round(horas_por_dia, 4),
         dias=dias,
