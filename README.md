@@ -1,5 +1,7 @@
 # Energia Residencial API
 
+[![Testes](https://github.com/LeonardoIafrate/wattcheck-api/actions/workflows/testes.yml/badge.svg)](https://github.com/LeonardoIafrate/wattcheck-api/actions/workflows/testes.yml)
+
 API REST para descobrir quanto cada eletrodoméstico da casa custa por dia ou por mês e quais aparelhos pesam mais na conta de luz. Quem mora junto entra na mesma "família" e compartilha a casa, sem precisar cadastrar tudo de novo.
 
 Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residência e os aparelhos, com potência e tempo médio de uso, e convida as outras pessoas da casa. A API calcula o consumo em kWh e o custo em reais de cada aparelho e da casa inteira, do mais caro para o mais barato.
@@ -12,7 +14,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **pytest** com 64 testes (cálculos, validações, login, permissões, família e convites)
+- **pytest** com 76 testes (cálculos, validações, login, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 
@@ -49,9 +51,10 @@ python -m scripts.criar_admin
 ```bash
 pip install -r requirements-dev.txt
 pytest
+ruff check . && ruff format --check .
 ```
 
-Os testes usam um banco SQLite em memória e não tocam no `energia.db`.
+Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada push, o GitHub Actions roda o ruff e o pytest no Python 3.11 e no 3.13 (`.github/workflows/testes.yml`).
 
 ## Quem pode fazer o quê
 
