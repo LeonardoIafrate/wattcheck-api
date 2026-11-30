@@ -97,7 +97,7 @@ def consumo_do_aparelho(
             detail="Informe 'horas' ou cadastre horas_uso_dia no aparelho",
         )
 
-    t = tarifa_do_pedido(tarifa, bandeira)
+    t = tarifa_do_pedido(tarifa, bandeira, eletro.residencia)
     kwh = calculos.consumo_kwh(eletro.potencia_w, horas_por_dia, dias)
     return schemas.ConsumoAparelho(
         eletrodomestico_id=eletro.id,
@@ -109,6 +109,7 @@ def consumo_do_aparelho(
         horas_por_dia=round(horas_por_dia, 4),
         dias=dias,
         tarifa_kwh=t.base,
+        tarifa_origem=t.origem,
         bandeira=t.bandeira,
         adicional_bandeira_kwh=t.adicional,
         consumo_kwh=round(kwh, 2),

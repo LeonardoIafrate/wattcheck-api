@@ -61,6 +61,10 @@ class Residencia(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     nome: Mapped[str] = mapped_column(String(60))
     endereco: Mapped[str] = mapped_column(String(150))
+    # Estado e distribuidora definem a tarifa padrão da casa (veja app/tarifas.py).
+    # Nulos só em bancos criados antes dessa regra: aí vale a tarifa do .env.
+    uf: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    distribuidora_id: Mapped[str | None] = mapped_column(String(60), nullable=True)
     dono_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("usuario.id", ondelete="CASCADE", name="fk_residencia_dono"), index=True
     )

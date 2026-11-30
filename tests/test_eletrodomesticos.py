@@ -1,5 +1,8 @@
-from app import config
+from app import config, tarifas
 from tests.conftest import CHUVEIRO, GELADEIRA, JOAO
+
+# a casa de teste fica em SP e não escolhe distribuidora: usa a principal do estado
+TARIFA_SP = tarifas.principal("SP").tarifa_kwh
 
 
 def _casa(api):
@@ -52,8 +55,8 @@ def test_consumo_diario_informando_horas_e_minutos(api):
         f"/eletrodomesticos/{eletro['id']}/consumo", joao, params={"horas": 0, "minutos": 40}
     ).json()
     assert corpo["consumo_kwh"] == 4.53
-    assert corpo["tarifa_kwh"] == config.TARIFA_KWH
-    assert corpo["custo_reais"] == round(6800 * (40 / 60) / 1000 * config.TARIFA_KWH, 2)
+    assert corpo["tarifa_kwh"] == TARIFA_SP
+    assert corpo["custo_reais"] == round(6800 * (40 / 60) / 1000 * TARIFA_SP, 2)
 
 
 def test_consumo_mensal_usa_horas_cadastradas_e_tarifa_informada(api):
@@ -90,7 +93,7 @@ def test_consumo_da_casa_ordena_do_mais_caro_e_avisa_quem_ficou_de_fora(api):
 
     assert corpo["aparelhos"][0]["eletrodomestico_id"] == chuveiro["id"]
     assert corpo["consumo_total_kwh"] == 102.0 + 54.0
-    esperado = round(round(102.0 * config.TARIFA_KWH, 2) + round(54.0 * config.TARIFA_KWH, 2), 2)
+    esperado = round(round(102.0 * TARIFA_SP, 2) + round(54.0 * TARIFA_SP, 2), 2)
     assert corpo["custo_total_reais"] == esperado
     assert corpo["sem_horas_de_uso"] == [tv["id"]]
 
@@ -222,7 +225,7 @@ def test_sem_bandeira_usa_a_verde_e_nao_muda_o_custo(api):
     corpo = api.get(f"/eletrodomesticos/{eletro['id']}/consumo", joao, params={"dias": 30}).json()
     assert corpo["bandeira"] == "verde"
     assert corpo["adicional_bandeira_kwh"] == 0
-    assert corpo["custo_reais"] == round(102 * config.TARIFA_KWH, 2)
+    assert corpo["custo_reais"] == round(102 * TARIFA_SP, 2)
 
 
 def test_bandeira_vermelha_soma_o_adicional_no_custo_do_aparelho(api):

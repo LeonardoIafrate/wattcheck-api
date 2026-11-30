@@ -19,6 +19,8 @@ CREATE TABLE residencia (
 	id INTEGER NOT NULL, 
 	nome VARCHAR(60) NOT NULL, 
 	endereco VARCHAR(150) NOT NULL, 
+	uf VARCHAR(2), 
+	distribuidora_id VARCHAR(60), 
 	dono_id INTEGER NOT NULL, 
 	PRIMARY KEY (id), 
 	CONSTRAINT fk_residencia_dono FOREIGN KEY(dono_id) REFERENCES usuario (id) ON DELETE CASCADE

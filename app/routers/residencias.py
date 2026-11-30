@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import calculos, models, schemas
+from app import calculos, models, schemas, tarifas
 from app.auth import residencia_do_dono, residencia_do_membro, usuario_atual
 from app.database import get_db
 from app.routers.comum import BANDEIRA, TARIFA, aplicar_alteracoes, salvar, tarifa_do_pedido
@@ -19,12 +19,27 @@ RESIDENCIAS = ["Residências e família"]
 
 
 def _saida(residencia: models.Residencia, usuario: models.Usuario) -> schemas.ResidenciaSaida:
+    tarifa = tarifas.da_casa(residencia.uf, residencia.distribuidora_id)
     return schemas.ResidenciaSaida(
         id=residencia.id,
         nome=residencia.nome,
         endereco=residencia.endereco,
+        uf=residencia.uf,
+        distribuidora_id=residencia.distribuidora_id,
+        distribuidora_nome=tarifa.distribuidora.nome if tarifa.distribuidora else None,
+        tarifa_kwh=tarifa.valor,
+        tarifa_origem=tarifa.origem,
         sou_dono=residencia.dono_id == usuario.id,
     )
+
+
+def _confere_distribuidora(uf: str | None, distribuidora_id: str | None) -> None:
+    distribuidora = tarifas.buscar(distribuidora_id) if distribuidora_id else None
+    if distribuidora and uf not in distribuidora.ufs:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{distribuidora.nome} não atende {uf}. Veja as opções em /tarifas?uf={uf}",
+        )
 
 
 # ---------- Residência ----------
@@ -42,7 +57,8 @@ def criar_residencia(
     usuario: models.Usuario = Depends(usuario_atual),
     db: Session = Depends(get_db),
 ):
-    residencia = models.Residencia(nome=dados.nome, endereco=dados.endereco, dono_id=usuario.id)
+    _confere_distribuidora(dados.uf, dados.distribuidora_id)
+    residencia = models.Residencia(**dados.model_dump(), dono_id=usuario.id)
     residencia.membros.append(models.Membro(usuario_id=usuario.id, entrou_em=datetime.now()))
     db.add(residencia)
     db.commit()
@@ -78,7 +94,7 @@ def buscar_residencia(
 @router.patch(
     "/{residencia_id}",
     response_model=schemas.ResidenciaSaida,
-    summary="Altera nome ou endereço (só o dono)",
+    summary="Altera nome, endereço, estado ou distribuidora (só o dono)",
     tags=RESIDENCIAS,
 )
 def alterar_residencia(
@@ -87,8 +103,16 @@ def alterar_residencia(
     usuario: models.Usuario = Depends(usuario_atual),
     db: Session = Depends(get_db),
 ):
+    """Ao mudar de estado sem dizer a distribuidora, a escolhida antes é esquecida
+    se não atender o estado novo: a casa passa a usar a principal do estado."""
     residencia = residencia_do_dono(db, residencia_id, usuario)
-    aplicar_alteracoes(residencia, dados.model_dump(exclude_unset=True))
+    novos = dados.model_dump(exclude_unset=True)
+    aplicar_alteracoes(residencia, novos, campos_opcionais=frozenset({"distribuidora_id"}))
+    if "uf" in novos and "distribuidora_id" not in novos:
+        atual = tarifas.buscar(residencia.distribuidora_id) if residencia.distribuidora_id else None
+        if atual and residencia.uf not in atual.ufs:
+            residencia.distribuidora_id = None
+    _confere_distribuidora(residencia.uf, residencia.distribuidora_id)
     db.commit()
     return _saida(residencia, usuario)
 
@@ -362,7 +386,7 @@ def consumo_da_residencia(
 
     A busca e a ordem mudam só a lista de aparelhos: os totais são sempre da casa inteira."""
     residencia = residencia_do_membro(db, residencia_id, usuario)
-    t = tarifa_do_pedido(tarifa, bandeira)
+    t = tarifa_do_pedido(tarifa, bandeira, residencia)
 
     def linha(eletro: models.Eletrodomestico) -> schemas.ConsumoAparelho:
         kwh = calculos.consumo_kwh(eletro.potencia_w, eletro.horas_uso_dia, dias)
@@ -376,6 +400,7 @@ def consumo_da_residencia(
             horas_por_dia=eletro.horas_uso_dia,
             dias=dias,
             tarifa_kwh=t.base,
+            tarifa_origem=t.origem,
             bandeira=t.bandeira,
             adicional_bandeira_kwh=t.adicional,
             consumo_kwh=round(kwh, 2),
@@ -392,6 +417,7 @@ def consumo_da_residencia(
         residencia_id=residencia_id,
         dias=dias,
         tarifa_kwh=t.base,
+        tarifa_origem=t.origem,
         bandeira=t.bandeira,
         adicional_bandeira_kwh=t.adicional,
         consumo_total_kwh=round(total_kwh, 2),

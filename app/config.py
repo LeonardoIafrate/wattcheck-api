@@ -8,8 +8,8 @@ load_dotenv()
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./energia.db")
 
-# Tarifa padrão em R$ por kWh: tarifa residencial B1 da Enel SP em 2026, sem impostos
-# (ICMS, PIS/COFINS) e sem bandeira tarifária. Pode ser trocada no .env ou por requisição.
+# Cada casa usa a tarifa da sua distribuidora (app/dados/tarifas.json). Esta só vale para casas
+# sem estado, criadas antes dessa regra. Padrão: B1 residencial da Enel SP em 2026, sem impostos.
 TARIFA_KWH = float(os.getenv("TARIFA_KWH", "0.79"))
 
 # Bandeiras tarifárias da ANEEL: quanto cada uma soma por kWh (R$ 1,885 a cada 100 kWh na amarela,

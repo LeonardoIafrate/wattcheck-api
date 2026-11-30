@@ -56,7 +56,9 @@ def main() -> None:
         db.add_all([joao, maria, pedro, admin])
         db.flush()
 
-        casa = models.Residencia(nome="Casa da família Silva", endereco="Rua Celso Daniel, 12 - Santo André")
+        casa = models.Residencia(
+            nome="Casa da família Silva", endereco="Rua Celso Daniel, 12 - Santo André", uf="SP"
+        )
         casa.dono_id = joao.id
         casa.membros = [models.Membro(usuario_id=joao.id), models.Membro(usuario_id=maria.id)]
         casa.eletrodomesticos = [

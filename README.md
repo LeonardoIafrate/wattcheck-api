@@ -14,7 +14,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **pytest** com 81 testes (cálculos, validações, login, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
+- **pytest** com 96 testes (cálculos, validações, login, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 
@@ -88,7 +88,7 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada 
 | GET / PATCH / DELETE | `/usuarios/me` | Mostra, altera ou exclui a própria conta |
 | PUT | `/usuarios/me/senha` | Troca a senha |
 | GET / POST | `/residencias` | Lista as minhas casas ou cria uma |
-| GET / PATCH / DELETE | `/residencias/{id}` | Mostra, altera ou exclui uma casa |
+| GET / PATCH / DELETE | `/residencias/{id}` | Mostra, altera (inclusive estado e distribuidora) ou exclui uma casa |
 | PUT | `/residencias/{id}/dono` | Passa a casa para outro membro da família (dono) |
 | GET | `/residencias/{id}/membros` | Lista quem faz parte da família |
 | DELETE | `/residencias/{id}/membros/{usuario_id}` | Sai da família ou remove um membro |
@@ -100,6 +100,7 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada 
 | GET / PATCH / DELETE | `/eletrodomesticos/{id}` | Busca, altera ou exclui um aparelho |
 | GET | `/eletrodomesticos/{id}/consumo?horas=&minutos=&dias=&tarifa=&bandeira=` | Consumo e custo de um aparelho |
 | GET | `/residencias/{id}/consumo?dias=30&tarifa=&bandeira=&busca=&ordem=&direcao=` | Consumo e custo total da casa, por aparelho, com busca e ordenação |
+| GET | `/tarifas?uf=SP` | Distribuidoras do estado e a tarifa de cada uma (sem login) |
 | GET | `/calculos/potencia?consumo_kwh_mes=&horas_por_dia=` | Estima a potência a partir do consumo da etiqueta |
 | POST | `/admin/admins` | Cria um administrador (só admin) |
 | GET | `/admin/contas` | Lista as contas (só admin) |
@@ -149,11 +150,24 @@ O selo crescente vai de A+++ (mais eficiente) até G. Na ordem por `uso` ou `con
 
 - **Consumo (kWh)** = potência (W) × horas de uso por dia × dias ÷ 1000
 - **Custo (R$)** = consumo (kWh) × tarifa (R$/kWh)
+- **Custo com bandeira (R$)** = consumo (kWh) × (tarifa + adicional da bandeira)
 - **Potência estimada (W)** = consumo mensal (kWh) × 1000 ÷ (dias × horas por dia)
 
-- **Custo com bandeira (R$)** = consumo (kWh) × (tarifa + adicional da bandeira)
+**Tarifa de cada casa:** a tarifa de energia muda de uma distribuidora para outra, e quase ninguém sabe a da sua. Por isso a casa informa o estado (`uf`) e, se quiser, a distribuidora (`distribuidora_id`), e a API usa a tarifa residencial B1 dela (TUSD + TE, sem impostos):
 
-**Tarifa padrão:** R$ 0,79/kWh, a tarifa residencial (B1) da Enel SP em 2026. Esse valor não inclui impostos (ICMS, PIS/COFINS), então a conta real sai um pouco mais cara. Para usar a tarifa da sua distribuidora, mude `TARIFA_KWH` no `.env` ou mande `?tarifa=` na consulta.
+1. `?tarifa=` na consulta, se for informada (`tarifa_origem: "informada"`);
+2. a distribuidora escolhida pela casa (`"distribuidora"`);
+3. a distribuidora principal do estado, a de mais clientes (`"estado"`). Em SP, por exemplo, a Enel SP, a R$ 0,7894/kWh;
+4. a `TARIFA_KWH` do `.env`, só para casas sem estado criadas antes dessa regra (`"padrao"`).
+
+`GET /tarifas?uf=SP` lista as distribuidoras do estado com os ids e as tarifas, para o front montar a escolha. As 103 distribuidoras ficam em [`app/dados/tarifas.json`](app/dados/tarifas.json), tiradas dos dados abertos da ANEEL. Quando a ANEEL reajustar as tarifas:
+
+```bash
+python -m scripts.atualizar_tarifas --simular   # mostra o que mudaria
+python -m scripts.atualizar_tarifas             # baixa o CSV da ANEEL e grava
+```
+
+O valor não inclui impostos (ICMS, PIS/COFINS), então a conta real sai um pouco mais cara.
 
 **Bandeira tarifária:** todo mês a ANEEL define uma bandeira que soma um valor a cada kWh. A API usa os valores atuais, sem impostos:
 
@@ -172,6 +186,8 @@ As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e 
 
 Cinco tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite` e `eletrodomestico`. Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
 
+Quem já tinha um `energia.db` de antes da tarifa por estado pode acrescentar as colunas novas sem perder os dados com `python -m scripts.atualizar_banco`.
+
 ![Diagrama do banco](docs/diagrama.png)
 
 ## Estrutura
@@ -187,8 +203,10 @@ app/
   seguranca.py       bcrypt e tokens JWT
   validacao.py       CPF, e-mail, senha, nomes
   calculos.py        regras de consumo e custo
+  tarifas.py         tarifa de cada casa pelo estado e pela distribuidora
+  dados/tarifas.json tarifas das distribuidoras (ANEEL)
   routers/           login, conta, residências, convites, aparelhos, consumo e administração
-scripts/             dados de exemplo, primeiro admin e geração do DDL
+scripts/             dados de exemplo, primeiro admin, DDL, tarifas da ANEEL e atualização do banco
 tests/               testes com pytest
 ```
 
@@ -201,5 +219,5 @@ Este projeto começou como trabalho acadêmico na FIAP (2024), feito em Python c
 - bugs nas rotas de alteração foram corrigidos (o parâmetro da URL não batia com o da função e algumas exceções usavam texto no lugar do código HTTP);
 - as senhas passaram a ser guardadas com bcrypt;
 - a API deixou de gravar um arquivo JSON a cada consulta;
-- a tarifa padrão foi atualizada de R$ 0,65 para R$ 0,79/kWh (Enel SP 2026) e pode ser configurada;
+- a tarifa fixa de R$ 0,65/kWh deu lugar à tarifa da distribuidora de cada casa (ANEEL), com bandeira tarifária;
 - foram incluídos login com JWT, permissões por papel, a família com convites, as horas de uso por aparelho, o consumo total da casa, a validação real de CPF e os testes automatizados.

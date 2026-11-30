@@ -7,25 +7,31 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import calculos, config, models
+from app import calculos, config, models, tarifas
 
-TARIFA = Query(None, ge=0, description="R$ por kWh. Se vazio, usa a tarifa padrão")
+TARIFA = Query(None, ge=0, description="R$ por kWh. Se vazio, usa a tarifa da distribuidora da casa")
 BANDEIRA = Query(None, description="Bandeira do mês. Se vazio, usa a do .env (padrão: verde)")
 
 
 @dataclass
 class Tarifa:
     base: float  # R$/kWh da distribuidora
+    origem: str  # informada, distribuidora, estado ou padrao
     bandeira: str
     adicional: float  # R$/kWh somado pela bandeira
     final: float  # base + adicional, usada no custo
 
 
-def tarifa_do_pedido(tarifa: float | None, bandeira: str | None) -> Tarifa:
-    base = config.TARIFA_KWH if tarifa is None else tarifa
+def tarifa_do_pedido(tarifa: float | None, bandeira: str | None, casa: models.Residencia) -> Tarifa:
+    """A tarifa informada na consulta vence; sem ela, vale a tarifa padrão da casa."""
+    if tarifa is not None:
+        base, origem = tarifa, "informada"
+    else:
+        da_casa = tarifas.da_casa(casa.uf, casa.distribuidora_id)
+        base, origem = da_casa.valor, da_casa.origem
     bandeira = bandeira or config.BANDEIRA_PADRAO
     adicional = config.BANDEIRAS[bandeira]
-    return Tarifa(base, bandeira, adicional, calculos.tarifa_com_bandeira(base, adicional))
+    return Tarifa(base, origem, bandeira, adicional, calculos.tarifa_com_bandeira(base, adicional))
 
 
 def salvar(db: Session, mensagem_conflito: str) -> None:

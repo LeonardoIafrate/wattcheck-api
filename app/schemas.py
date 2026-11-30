@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app import validacao
+from app import tarifas, validacao
 
 Eficiencia = Literal["A+++", "A++", "A+", "A", "B", "C", "D", "E", "F", "G"]
 Bandeira = Literal["verde", "amarela", "vermelha1", "vermelha2"]
@@ -72,6 +72,23 @@ def _endereco(valor: str | None) -> str | None:
     valor = " ".join(valor.split())
     if not 5 <= len(valor) <= 150:
         raise ValueError("O endereço precisa ter entre 5 e 150 caracteres")
+    return valor
+
+
+def _uf(valor: str | None) -> str | None:
+    if valor is None:
+        return None
+    valor = valor.strip().upper()
+    if valor not in tarifas.UFS:
+        raise ValueError("UF inválida: use a sigla do estado, como SP ou RJ")
+    return valor
+
+
+def _distribuidora(valor: str | None) -> str | None:
+    if valor is None:
+        return None
+    if tarifas.buscar(valor) is None:
+        raise ValueError("Distribuidora não encontrada: veja os ids em /tarifas?uf=")
     return valor
 
 
@@ -150,26 +167,63 @@ class Token(BaseModel):
 class ResidenciaCriar(BaseModel):
     nome: str = Field(examples=["Casa"])
     endereco: str = Field(examples=["Rua Celso Daniel, 12 - Santo André"])
+    uf: str = Field(description="Sigla do estado: define a tarifa padrão da casa", examples=["SP"])
+    distribuidora_id: str | None = Field(
+        default=None,
+        description="Opcional. Sem ela, vale a distribuidora principal do estado (ids em /tarifas?uf=)",
+        examples=["enel-distribuicao-sao-paulo"],
+    )
 
     _v_nome = field_validator("nome")(_nome_aparelho)
     _v_endereco = field_validator("endereco")(_endereco)
+    _v_uf = field_validator("uf")(_uf)
+    _v_distribuidora = field_validator("distribuidora_id")(_distribuidora)
 
 
 class ResidenciaAlterar(BaseModel):
     nome: str | None = None
     endereco: str | None = None
+    uf: str | None = None
+    distribuidora_id: str | None = Field(
+        default=None, description="Mande null para voltar à distribuidora principal do estado"
+    )
 
     _v_nome = field_validator("nome")(_nome_aparelho)
     _v_endereco = field_validator("endereco")(_endereco)
+    _v_uf = field_validator("uf")(_uf)
+    _v_distribuidora = field_validator("distribuidora_id")(_distribuidora)
+
+
+TarifaOrigem = Literal["informada", "distribuidora", "estado", "padrao"]
 
 
 class ResidenciaSaida(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
     nome: str
     endereco: str
+    uf: str | None
+    distribuidora_id: str | None = Field(
+        description="A escolhida pela casa; null quando usa a principal do estado"
+    )
+    distribuidora_nome: str | None = Field(description="A distribuidora cuja tarifa a casa usa")
+    tarifa_kwh: float = Field(description="Tarifa padrão da casa em R$/kWh, sem impostos e sem bandeira")
+    tarifa_origem: TarifaOrigem
     sou_dono: bool
+
+
+class DistribuidoraSaida(BaseModel):
+    id: str
+    nome: str
+    ufs: list[str]
+    tarifa_kwh: float = Field(description="B1 residencial convencional, TUSD + TE, sem impostos")
+    vigente_ate: str
+    principal: bool = Field(description="A de mais clientes no estado: usada quando a casa não escolhe")
+
+
+class TarifasDoEstado(BaseModel):
+    uf: str
+    atualizado_em: str
+    distribuidoras: list[DistribuidoraSaida]
 
 
 class MembroSaida(BaseModel):
@@ -253,6 +307,9 @@ class ConsumoAparelho(BaseModel):
     horas_por_dia: float
     dias: int
     tarifa_kwh: float = Field(description="Tarifa da distribuidora, sem a bandeira")
+    tarifa_origem: TarifaOrigem = Field(
+        description="informada (?tarifa=), distribuidora da casa, principal do estado ou padrao do .env"
+    )
     bandeira: Bandeira
     adicional_bandeira_kwh: float = Field(description="Quanto a bandeira soma em cada kWh")
     consumo_kwh: float
@@ -263,6 +320,7 @@ class ConsumoResidencia(BaseModel):
     residencia_id: int
     dias: int
     tarifa_kwh: float = Field(description="Tarifa da distribuidora, sem a bandeira")
+    tarifa_origem: TarifaOrigem
     bandeira: Bandeira
     adicional_bandeira_kwh: float
     consumo_total_kwh: float

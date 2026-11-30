@@ -12,6 +12,7 @@ from app.routers import (
     convites,
     eletrodomesticos,
     residencias,
+    tarifas,
     usuarios,
 )
 
@@ -50,6 +51,7 @@ app.include_router(residencias.router)
 app.include_router(convites.router)
 app.include_router(eletrodomesticos.router)
 app.include_router(calculadora.router)
+app.include_router(tarifas.router)
 app.include_router(administracao.router)
 
 

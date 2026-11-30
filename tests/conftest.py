@@ -43,7 +43,7 @@ GELADEIRA = {
     "potencia_w": 75,
     "horas_uso_dia": 24,
 }
-CASA = {"nome": "Casa", "endereco": "Rua Celso Daniel, 12 - Santo André"}
+CASA = {"nome": "Casa", "endereco": "Rua Celso Daniel, 12 - Santo André", "uf": "SP"}
 
 
 class Api:
