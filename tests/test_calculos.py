@@ -43,3 +43,10 @@ def test_potencia_por_consumo_e_o_inverso_do_consumo():
     potencia = calculos.potencia_por_consumo(54, horas_por_dia=24, dias=30)
     assert potencia == pytest.approx(75)
     assert calculos.consumo_kwh(potencia, 24, 30) == pytest.approx(54)
+
+
+def test_tarifa_com_bandeira():
+    assert calculos.tarifa_com_bandeira(0.79, 0.01885) == pytest.approx(0.80885)
+    assert calculos.tarifa_com_bandeira(0.79, 0) == 0.79
+    with pytest.raises(ValueError):
+        calculos.tarifa_com_bandeira(0.79, -0.01)

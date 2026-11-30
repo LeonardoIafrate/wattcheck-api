@@ -27,6 +27,13 @@ def custo_reais(kwh: float, tarifa: float) -> float:
     return kwh * tarifa
 
 
+def tarifa_com_bandeira(tarifa: float, adicional_bandeira: float) -> float:
+    """Tarifa final em R$/kWh: a tarifa da distribuidora mais o adicional da bandeira do mês."""
+    if tarifa < 0 or adicional_bandeira < 0:
+        raise ValueError("A tarifa e o adicional da bandeira não podem ser negativos")
+    return tarifa + adicional_bandeira
+
+
 def potencia_por_consumo(consumo_kwh_mes: float, horas_por_dia: float, dias: int = 30) -> float:
     """Estima a potência (W) de um aparelho a partir do consumo mensal informado
     na etiqueta (kWh/mês) e de quantas horas por dia ele fica ligado."""

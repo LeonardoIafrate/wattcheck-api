@@ -1,11 +1,31 @@
 """Funções usadas por mais de um router."""
 
-from fastapi import HTTPException, status
+from dataclasses import dataclass
+
+from fastapi import HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import models
+from app import calculos, config, models
+
+TARIFA = Query(None, ge=0, description="R$ por kWh. Se vazio, usa a tarifa padrão")
+BANDEIRA = Query(None, description="Bandeira do mês. Se vazio, usa a do .env (padrão: verde)")
+
+
+@dataclass
+class Tarifa:
+    base: float  # R$/kWh da distribuidora
+    bandeira: str
+    adicional: float  # R$/kWh somado pela bandeira
+    final: float  # base + adicional, usada no custo
+
+
+def tarifa_do_pedido(tarifa: float | None, bandeira: str | None) -> Tarifa:
+    base = config.TARIFA_KWH if tarifa is None else tarifa
+    bandeira = bandeira or config.BANDEIRA_PADRAO
+    adicional = config.BANDEIRAS[bandeira]
+    return Tarifa(base, bandeira, adicional, calculos.tarifa_com_bandeira(base, adicional))
 
 
 def salvar(db: Session, mensagem_conflito: str) -> None:

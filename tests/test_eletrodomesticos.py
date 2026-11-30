@@ -211,3 +211,45 @@ def test_consumo_da_casa_ordena_e_busca_sem_mudar_o_total(api):
     assert [a["nome"] for a in filtrado["aparelhos"]] == ["Geladeira"]
     assert filtrado["custo_total_reais"] == padrao["custo_total_reais"]
     assert filtrado["sem_horas_de_uso"] == padrao["sem_horas_de_uso"] != []
+
+
+# ---------- bandeira tarifária ----------
+
+
+def test_sem_bandeira_usa_a_verde_e_nao_muda_o_custo(api):
+    joao, casa = _casa(api)
+    eletro = api.eletro(joao, casa["id"], CHUVEIRO)
+    corpo = api.get(f"/eletrodomesticos/{eletro['id']}/consumo", joao, params={"dias": 30}).json()
+    assert corpo["bandeira"] == "verde"
+    assert corpo["adicional_bandeira_kwh"] == 0
+    assert corpo["custo_reais"] == round(102 * config.TARIFA_KWH, 2)
+
+
+def test_bandeira_vermelha_soma_o_adicional_no_custo_do_aparelho(api):
+    joao, casa = _casa(api)
+    eletro = api.eletro(joao, casa["id"], CHUVEIRO)
+    params = {"dias": 30, "tarifa": 0.80, "bandeira": "vermelha2"}
+    corpo = api.get(f"/eletrodomesticos/{eletro['id']}/consumo", joao, params=params).json()
+    assert corpo["tarifa_kwh"] == 0.80
+    assert corpo["adicional_bandeira_kwh"] == config.BANDEIRAS["vermelha2"]
+    assert corpo["custo_reais"] == round(102 * (0.80 + 0.07877), 2)
+
+
+def test_consumo_da_casa_separa_quanto_vem_da_bandeira(api):
+    joao, casa = _casa(api)
+    api.eletro(joao, casa["id"], CHUVEIRO)
+    api.eletro(joao, casa["id"], GELADEIRA)
+    url = f"/residencias/{casa['id']}/consumo"
+    verde = api.get(url, joao, params={"tarifa": 0.80}).json()
+    amarela = api.get(url, joao, params={"tarifa": 0.80, "bandeira": "amarela"}).json()
+
+    assert verde["custo_bandeira_reais"] == 0
+    assert amarela["consumo_total_kwh"] == verde["consumo_total_kwh"] == 156.0
+    assert amarela["custo_bandeira_reais"] == round(156 * 0.01885, 2)
+    assert amarela["custo_total_reais"] == round(156 * (0.80 + 0.01885), 2)
+
+
+def test_bandeira_invalida_retorna_422(api):
+    joao, casa = _casa(api)
+    url = f"/residencias/{casa['id']}/consumo"
+    assert api.get(url, joao, params={"bandeira": "roxa"}).status_code == 422

@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app import calculos, config, models, schemas
+from app import calculos, models, schemas
 from app.auth import usuario_atual
 from app.database import get_db
-from app.routers.comum import aplicar_alteracoes, salvar
+from app.routers.comum import BANDEIRA, TARIFA, aplicar_alteracoes, salvar, tarifa_do_pedido
 
 router = APIRouter(prefix="/eletrodomesticos")
 
@@ -76,7 +76,8 @@ def consumo_do_aparelho(
     ),
     minutos: int = Query(0, ge=0, le=59),
     dias: int = Query(1, ge=1, le=366, description="1 para consumo diário, 30 para mensal"),
-    tarifa: float | None = Query(None, ge=0, description="R$ por kWh. Se vazio, usa a tarifa padrão"),
+    tarifa: float | None = TARIFA,
+    bandeira: schemas.Bandeira | None = BANDEIRA,
     usuario: models.Usuario = Depends(usuario_atual),
     db: Session = Depends(get_db),
 ):
@@ -96,7 +97,7 @@ def consumo_do_aparelho(
             detail="Informe 'horas' ou cadastre horas_uso_dia no aparelho",
         )
 
-    tarifa_kwh = config.TARIFA_KWH if tarifa is None else tarifa
+    t = tarifa_do_pedido(tarifa, bandeira)
     kwh = calculos.consumo_kwh(eletro.potencia_w, horas_por_dia, dias)
     return schemas.ConsumoAparelho(
         eletrodomestico_id=eletro.id,
@@ -107,7 +108,9 @@ def consumo_do_aparelho(
         potencia_w=eletro.potencia_w,
         horas_por_dia=round(horas_por_dia, 4),
         dias=dias,
-        tarifa_kwh=tarifa_kwh,
+        tarifa_kwh=t.base,
+        bandeira=t.bandeira,
+        adicional_bandeira_kwh=t.adicional,
         consumo_kwh=round(kwh, 2),
-        custo_reais=round(calculos.custo_reais(kwh, tarifa_kwh), 2),
+        custo_reais=round(calculos.custo_reais(kwh, t.final), 2),
     )

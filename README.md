@@ -14,7 +14,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **pytest** com 76 testes (cálculos, validações, login, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
+- **pytest** com 81 testes (cálculos, validações, login, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 
@@ -98,8 +98,8 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada 
 | DELETE | `/convites/{id}` | Cancela um convite enviado (dono) |
 | GET / POST | `/residencias/{id}/eletrodomesticos?busca=&ordem=&direcao=` | Lista (com busca e ordenação) ou cadastra aparelhos da casa |
 | GET / PATCH / DELETE | `/eletrodomesticos/{id}` | Busca, altera ou exclui um aparelho |
-| GET | `/eletrodomesticos/{id}/consumo?horas=&minutos=&dias=&tarifa=` | Consumo e custo de um aparelho |
-| GET | `/residencias/{id}/consumo?dias=30&tarifa=&busca=&ordem=&direcao=` | Consumo e custo total da casa, por aparelho, com busca e ordenação |
+| GET | `/eletrodomesticos/{id}/consumo?horas=&minutos=&dias=&tarifa=&bandeira=` | Consumo e custo de um aparelho |
+| GET | `/residencias/{id}/consumo?dias=30&tarifa=&bandeira=&busca=&ordem=&direcao=` | Consumo e custo total da casa, por aparelho, com busca e ordenação |
 | GET | `/calculos/potencia?consumo_kwh_mes=&horas_por_dia=` | Estima a potência a partir do consumo da etiqueta |
 | POST | `/admin/admins` | Cria um administrador (só admin) |
 | GET | `/admin/contas` | Lista as contas (só admin) |
@@ -120,8 +120,11 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada 
   "residencia_id": 1,
   "dias": 30,
   "tarifa_kwh": 0.79,
+  "bandeira": "verde",
+  "adicional_bandeira_kwh": 0.0,
   "consumo_total_kwh": 344.1,
   "custo_total_reais": 271.84,
+  "custo_bandeira_reais": 0.0,
   "aparelhos": [
     { "nome": "Ar-condicionado 9000 BTU", "consumo_kwh": 147.6, "custo_reais": 116.6, "...": "..." },
     { "nome": "Chuveiro elétrico", "consumo_kwh": 102.0, "custo_reais": 80.58, "...": "..." }
@@ -148,7 +151,20 @@ O selo crescente vai de A+++ (mais eficiente) até G. Na ordem por `uso` ou `con
 - **Custo (R$)** = consumo (kWh) × tarifa (R$/kWh)
 - **Potência estimada (W)** = consumo mensal (kWh) × 1000 ÷ (dias × horas por dia)
 
-**Tarifa padrão:** R$ 0,79/kWh, a tarifa residencial (B1) da Enel SP em 2026. Esse valor não inclui impostos (ICMS, PIS/COFINS) nem bandeira tarifária, então a conta real sai um pouco mais cara. Para usar a tarifa da sua distribuidora, mude `TARIFA_KWH` no `.env` ou mande `?tarifa=` na consulta.
+- **Custo com bandeira (R$)** = consumo (kWh) × (tarifa + adicional da bandeira)
+
+**Tarifa padrão:** R$ 0,79/kWh, a tarifa residencial (B1) da Enel SP em 2026. Esse valor não inclui impostos (ICMS, PIS/COFINS), então a conta real sai um pouco mais cara. Para usar a tarifa da sua distribuidora, mude `TARIFA_KWH` no `.env` ou mande `?tarifa=` na consulta.
+
+**Bandeira tarifária:** todo mês a ANEEL define uma bandeira que soma um valor a cada kWh. A API usa os valores atuais, sem impostos:
+
+| Bandeira | `?bandeira=` | Adicional |
+|---|---|---|
+| Verde | `verde` | nada |
+| Amarela | `amarela` | R$ 1,885 a cada 100 kWh |
+| Vermelha patamar 1 | `vermelha1` | R$ 4,463 a cada 100 kWh |
+| Vermelha patamar 2 | `vermelha2` | R$ 7,877 a cada 100 kWh |
+
+Sem `?bandeira=`, vale a do `.env` (`BANDEIRA`, padrão `verde`). O consumo da casa mostra em `custo_bandeira_reais` quanto da conta veio só da bandeira.
 
 As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e são testadas em `tests/test_calculos.py`.
 

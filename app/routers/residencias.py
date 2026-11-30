@@ -6,10 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import calculos, config, models, schemas
+from app import calculos, models, schemas
 from app.auth import residencia_do_dono, residencia_do_membro, usuario_atual
 from app.database import get_db
-from app.routers.comum import aplicar_alteracoes, salvar
+from app.routers.comum import BANDEIRA, TARIFA, aplicar_alteracoes, salvar, tarifa_do_pedido
 from app.routers.convites import convite_saida
 from app.validacao import EFICIENCIAS
 
@@ -349,7 +349,8 @@ def cadastrar_eletrodomestico(
 def consumo_da_residencia(
     residencia_id: int,
     dias: int = Query(30, ge=1, le=366, description="Período do cálculo em dias"),
-    tarifa: float | None = Query(None, ge=0, description="R$ por kWh. Se vazio, usa a tarifa padrão"),
+    tarifa: float | None = TARIFA,
+    bandeira: schemas.Bandeira | None = BANDEIRA,
     busca: str | None = BUSCA,
     ordem: Ordem = Query("consumo", description=AJUDA_ORDEM),
     direcao: Literal["asc", "desc"] | None = DIRECAO,
@@ -361,7 +362,7 @@ def consumo_da_residencia(
 
     A busca e a ordem mudam só a lista de aparelhos: os totais são sempre da casa inteira."""
     residencia = residencia_do_membro(db, residencia_id, usuario)
-    tarifa_kwh = config.TARIFA_KWH if tarifa is None else tarifa
+    t = tarifa_do_pedido(tarifa, bandeira)
 
     def linha(eletro: models.Eletrodomestico) -> schemas.ConsumoAparelho:
         kwh = calculos.consumo_kwh(eletro.potencia_w, eletro.horas_uso_dia, dias)
@@ -374,22 +375,28 @@ def consumo_da_residencia(
             potencia_w=eletro.potencia_w,
             horas_por_dia=eletro.horas_uso_dia,
             dias=dias,
-            tarifa_kwh=tarifa_kwh,
+            tarifa_kwh=t.base,
+            bandeira=t.bandeira,
+            adicional_bandeira_kwh=t.adicional,
             consumo_kwh=round(kwh, 2),
-            custo_reais=round(calculos.custo_reais(kwh, tarifa_kwh), 2),
+            custo_reais=round(calculos.custo_reais(kwh, t.final), 2),
         )
 
     com_horas = [e for e in residencia.eletrodomesticos if e.horas_uso_dia is not None]
     todos = [linha(e) for e in com_horas]
     aparelhos = [linha(e) for e in filtrar_e_ordenar(com_horas, busca, ordem, direcao)]
     sem_horas = sorted(e.id for e in residencia.eletrodomesticos if e.horas_uso_dia is None)
+    total_kwh = sum(a.consumo_kwh for a in todos)
 
     return schemas.ConsumoResidencia(
         residencia_id=residencia_id,
         dias=dias,
-        tarifa_kwh=tarifa_kwh,
-        consumo_total_kwh=round(sum(a.consumo_kwh for a in todos), 2),
+        tarifa_kwh=t.base,
+        bandeira=t.bandeira,
+        adicional_bandeira_kwh=t.adicional,
+        consumo_total_kwh=round(total_kwh, 2),
         custo_total_reais=round(sum(a.custo_reais for a in todos), 2),
+        custo_bandeira_reais=round(calculos.custo_reais(total_kwh, t.adicional), 2),
         aparelhos=aparelhos,
         sem_horas_de_uso=sem_horas,
     )

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app import validacao
 
 Eficiencia = Literal["A+++", "A++", "A+", "A", "B", "C", "D", "E", "F", "G"]
+Bandeira = Literal["verde", "amarela", "vermelha1", "vermelha2"]
 
 IDADE_MINIMA = 18
 
@@ -251,17 +252,22 @@ class ConsumoAparelho(BaseModel):
     potencia_w: float
     horas_por_dia: float
     dias: int
-    tarifa_kwh: float
+    tarifa_kwh: float = Field(description="Tarifa da distribuidora, sem a bandeira")
+    bandeira: Bandeira
+    adicional_bandeira_kwh: float = Field(description="Quanto a bandeira soma em cada kWh")
     consumo_kwh: float
-    custo_reais: float
+    custo_reais: float = Field(description="Consumo x (tarifa + adicional da bandeira)")
 
 
 class ConsumoResidencia(BaseModel):
     residencia_id: int
     dias: int
-    tarifa_kwh: float
+    tarifa_kwh: float = Field(description="Tarifa da distribuidora, sem a bandeira")
+    bandeira: Bandeira
+    adicional_bandeira_kwh: float
     consumo_total_kwh: float
-    custo_total_reais: float
+    custo_total_reais: float = Field(description="Já com a bandeira")
+    custo_bandeira_reais: float = Field(description="Parte do custo total que vem só da bandeira")
     aparelhos: list[ConsumoAparelho] = Field(
         description="Na ordem pedida (padrão: do maior para o menor custo). A busca filtra só esta lista"
     )
