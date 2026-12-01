@@ -41,6 +41,25 @@ Abra http://127.0.0.1:8000/docs. Para testar as rotas protegidas, clique em **Au
 | `pedro@email.com` | convidado pelo João, com o convite pendente |
 | `admin@energia.com` | administrador |
 
+### Banco cheio para usar o front
+
+Para navegar no front com volume de verdade, há um segundo script:
+
+```bash
+python -m scripts.popular_completo               # só roda com o banco vazio
+python -m scripts.popular_completo --substituir  # guarda o banco atual como energia-antes-AAAAMMDD-HHMM.db e cria outro
+```
+
+Ele cria 82 contas (80 clientes com CPF válido, 4 delas bloqueadas, e 2 administradores), 30 casas em 12 estados, cerca de 300 aparelhos reais com marca, modelo, selo e potência, famílias de até 5 pessoas, 77 convites em todos os status e contas de luz de dezembro de 2025 a novembro de 2026, com bandeira do mês e consumo maior no verão. O sorteio usa semente fixa, então o resultado é sempre o mesmo. A senha também é `Senha@123`:
+
+| E-mail | Papel |
+|---|---|
+| `gabriela.souza@email.com` | dono da "Casa dos pais Souza", em Recife, a maior família (5 pessoas) |
+| `leticia.ribeiro45@email.com` | membro da casa da Gabriela |
+| `lucas.carvalho@email.com` | tem um convite pendente |
+| `jose.santos@email.com` | conta bloqueada (o login responde 403) |
+| `admin@energia.com` | administrador, com 5 páginas de contas |
+
 O banco `energia.db` é criado sozinho na primeira execução. Para mudar o caminho do banco, a tarifa ou a chave dos tokens, copie `.env.example` para `.env` e ajuste.
 
 - **Chave dos tokens:** gere uma com `python -c "import secrets; print(secrets.token_urlsafe(64))"` e coloque em `SECRET_KEY`. Com `AMBIENTE=producao`, a API não sobe se a chave for a de exemplo ou tiver menos de 32 caracteres.
