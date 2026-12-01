@@ -1,0 +1,34 @@
+name: Front
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  front:
+    name: Front (React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Instala as dependências
+        run: npm ci
+
+      - name: Lint e formatação
+        run: npm run lint
+
+      - name: Testes
+        run: npm test
+
+      - name: Build (confere os tipos)
+        run: npm run build
