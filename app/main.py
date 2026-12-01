@@ -3,7 +3,9 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
+from app.config import CORS_ORIGENS
 from app.database import Base, engine
 from app.routers import (
     administracao,
@@ -45,6 +47,13 @@ app = FastAPI(
         {"name": "Consumo", "description": "Cálculos de kWh e custo em reais"},
         {"name": "Administração", "description": "Gerenciar contas (só administradores)"},
     ],
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGENS,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 app.include_router(autenticacao.router)

@@ -25,9 +25,30 @@ BANDEIRA_PADRAO = os.getenv("BANDEIRA", "verde")
 if BANDEIRA_PADRAO not in BANDEIRAS:
     raise ValueError(f"BANDEIRA no .env precisa ser uma destas: {', '.join(BANDEIRAS)}")
 
-# Chave usada para assinar os tokens de login (JWT). Em produção, defina uma chave
-# longa e secreta no .env. O valor padrão só serve para rodar o projeto localmente.
-SECRET_KEY = os.getenv("SECRET_KEY", "troque-esta-chave-no-arquivo-env")
+# "desenvolvimento" (padrão) ou "producao". Em produção a API não sobe com a chave de exemplo.
+AMBIENTE = os.getenv("AMBIENTE", "desenvolvimento")
+if AMBIENTE not in ("desenvolvimento", "producao"):
+    raise ValueError("AMBIENTE no .env precisa ser desenvolvimento ou producao")
+
+# Chave usada para assinar os tokens de login (JWT). O valor padrão só serve para rodar o
+# projeto localmente: com ele, qualquer pessoa conseguiria criar um token válido.
+CHAVE_EXEMPLO = "troque-esta-chave-no-arquivo-env"
+CHAVE_MINIMA = 32
+SECRET_KEY = os.getenv("SECRET_KEY", CHAVE_EXEMPLO)
+
+
+def conferir_chave(ambiente: str, chave: str) -> None:
+    """Em produção, recusa a chave de exemplo e chaves curtas demais."""
+    if ambiente != "producao":
+        return
+    if chave == CHAVE_EXEMPLO:
+        raise ValueError("Defina uma SECRET_KEY própria no .env para rodar em produção")
+    if len(chave) < CHAVE_MINIMA:
+        raise ValueError(f"A SECRET_KEY precisa ter pelo menos {CHAVE_MINIMA} caracteres em produção")
+
+
+conferir_chave(AMBIENTE, SECRET_KEY)
+
 TOKEN_EXPIRA_MINUTOS = int(os.getenv("TOKEN_EXPIRA_MINUTOS", "60"))
 
 # Depois de LOGIN_MAX_TENTATIVAS senhas erradas seguidas, o login da conta trava por
@@ -37,3 +58,11 @@ LOGIN_TRAVA_MINUTOS = int(os.getenv("LOGIN_TRAVA_MINUTOS", "15"))
 
 # Custo do bcrypt. 12 é um bom padrão. Os testes usam 4 para rodar mais rápido.
 BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))
+
+# Sites que podem chamar a API pelo navegador (o front), separados por vírgula.
+# O padrão libera o front rodando localmente com o Vite.
+CORS_ORIGENS = [
+    origem.strip().rstrip("/")
+    for origem in os.getenv("CORS_ORIGENS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+    if origem.strip()
+]

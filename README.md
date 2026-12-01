@@ -36,7 +36,10 @@ Abra http://127.0.0.1:8000/docs. Para testar as rotas protegidas, clique em **Au
 | `pedro@email.com` | convidado pelo João, com o convite pendente |
 | `admin@energia.com` | administrador |
 
-O banco `energia.db` é criado sozinho na primeira execução. Para mudar o caminho do banco, a tarifa ou a chave dos tokens, copie `.env.example` para `.env` e ajuste. **Em produção, defina uma `SECRET_KEY` própria.**
+O banco `energia.db` é criado sozinho na primeira execução. Para mudar o caminho do banco, a tarifa ou a chave dos tokens, copie `.env.example` para `.env` e ajuste.
+
+- **Chave dos tokens:** gere uma com `python -c "import secrets; print(secrets.token_urlsafe(64))"` e coloque em `SECRET_KEY`. Com `AMBIENTE=producao`, a API não sobe se a chave for a de exemplo ou tiver menos de 32 caracteres.
+- **Front:** `CORS_ORIGENS` lista os endereços que podem chamar a API pelo navegador, separados por vírgula. O padrão libera o Vite local (`http://localhost:5173`).
 
 ### Primeiro administrador
 
