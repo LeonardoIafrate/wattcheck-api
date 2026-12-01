@@ -1,10 +1,14 @@
-# Energia Residencial API
+# WattCheck: Energia Residencial
 
 [![Testes](https://github.com/LeonardoIafrate/wattcheck-api/actions/workflows/testes.yml/badge.svg)](https://github.com/LeonardoIafrate/wattcheck-api/actions/workflows/testes.yml)
 
 API REST para descobrir quanto cada eletrodoméstico da casa custa por dia ou por mês e quais aparelhos pesam mais na conta de luz. Quem mora junto entra na mesma "família" e compartilha a casa, sem precisar cadastrar tudo de novo.
 
 Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residência e os aparelhos, com potência e tempo médio de uso, e convida as outras pessoas da casa. A API calcula o consumo em kWh e o custo em reais de cada aparelho e da casa inteira, do mais caro para o mais barato.
+
+O projeto tem duas partes: a **API** em FastAPI (esta pasta) e o **front** em React, na pasta [`web/`](web/).
+
+![Painel da casa no front](docs/painel.png)
 
 ![Endpoints no Swagger](docs/swagger.png)
 
@@ -14,6 +18,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
+- **React 19**, **TypeScript**, **Vite**, **React Router** e **TanStack Query** no front, com **Vitest** e **Testing Library**
 - **pytest** com 135 testes e 98% de cobertura (cálculos, validações, login, trava de senha por e-mail e por IP, redefinição de senha, permissões, família, convites, busca, ordenação e conta de luz) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
@@ -40,6 +45,18 @@ O banco `energia.db` é criado sozinho na primeira execução. Para mudar o cami
 
 - **Chave dos tokens:** gere uma com `python -c "import secrets; print(secrets.token_urlsafe(64))"` e coloque em `SECRET_KEY`. Com `AMBIENTE=producao`, a API não sobe se a chave for a de exemplo ou tiver menos de 32 caracteres.
 - **Front:** `CORS_ORIGENS` lista os endereços que podem chamar a API pelo navegador, separados por vírgula. O padrão libera o Vite local (`http://localhost:5173`).
+
+### Front
+
+Com a API rodando, em outro terminal:
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Abra http://localhost:5173 e entre com uma das contas acima. Mais detalhes em [`web/README.md`](web/README.md).
 
 ### Primeiro administrador
 
@@ -240,6 +257,7 @@ app/
   routers/           login, conta, residências, família, aparelhos da casa, consumo, contas de luz, tarifas e administração
 scripts/             dados de exemplo, primeiro admin, DDL, tarifas da ANEEL e atualização do banco
 tests/               testes com pytest
+web/                 front em React (telas, cliente da API e testes)
 ```
 
 ## Histórico
