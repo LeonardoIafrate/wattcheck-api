@@ -43,6 +43,9 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(60))
     papel: Mapped[str] = mapped_column(String(10), default=PAPEL_CLIENTE)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Proteção contra quem tenta adivinhar a senha: erros seguidos e até quando o login fica travado
+    tentativas_falhas: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    travado_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     vinculos: Mapped[list["Membro"]] = relationship(
         back_populates="usuario", cascade="all, delete-orphan", passive_deletes=True

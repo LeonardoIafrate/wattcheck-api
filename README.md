@@ -14,7 +14,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **pytest** com 96 testes (cálculos, validações, login, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
+- **pytest** com 104 testes (cálculos, validações, login e trava de senha, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 
@@ -78,6 +78,7 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada 
 - O dono não sai da própria casa: antes, ele passa a casa para outro membro.
 - Se a conta do dono for excluída, a casa passa para o membro que está na família há mais tempo. Se não houver outro membro, a casa e os aparelhos são excluídos.
 - O sistema não deixa bloquear nem excluir o último administrador ativo.
+- Depois de **5 senhas erradas seguidas**, o login da conta trava por **15 minutos** e responde **429**, mesmo com a senha certa, com o cabeçalho `Retry-After`. Um login certo zera a contagem, e o admin destrava na hora ao desbloquear a conta. Um e-mail que não existe recebe sempre o mesmo 401, para não revelar quem tem conta. Os limites ficam no `.env` (`LOGIN_MAX_TENTATIVAS` e `LOGIN_TRAVA_MINUTOS`).
 
 ## Endpoints
 
@@ -186,7 +187,7 @@ As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e 
 
 Cinco tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite` e `eletrodomestico`. Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
 
-Quem já tinha um `energia.db` de antes da tarifa por estado pode acrescentar as colunas novas sem perder os dados com `python -m scripts.atualizar_banco`.
+Quem já tinha um `energia.db` de uma versão anterior pode acrescentar as colunas novas sem perder os dados com `python -m scripts.atualizar_banco`.
 
 ![Diagrama do banco](docs/diagrama.png)
 

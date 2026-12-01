@@ -30,5 +30,10 @@ if BANDEIRA_PADRAO not in BANDEIRAS:
 SECRET_KEY = os.getenv("SECRET_KEY", "troque-esta-chave-no-arquivo-env")
 TOKEN_EXPIRA_MINUTOS = int(os.getenv("TOKEN_EXPIRA_MINUTOS", "60"))
 
+# Depois de LOGIN_MAX_TENTATIVAS senhas erradas seguidas, o login da conta trava por
+# LOGIN_TRAVA_MINUTOS, mesmo com a senha certa. Um login certo zera a contagem.
+LOGIN_MAX_TENTATIVAS = int(os.getenv("LOGIN_MAX_TENTATIVAS", "5"))
+LOGIN_TRAVA_MINUTOS = int(os.getenv("LOGIN_TRAVA_MINUTOS", "15"))
+
 # Custo do bcrypt. 12 é um bom padrão. Os testes usam 4 para rodar mais rápido.
 BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))

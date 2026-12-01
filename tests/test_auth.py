@@ -1,9 +1,10 @@
 from datetime import UTC, datetime, timedelta
 
 import jwt
+from sqlalchemy import select
 
-from app import config
-from tests.conftest import JOAO, MARIA
+from app import config, models
+from tests.conftest import JOAO, MARIA, SENHA
 
 
 def test_registro_cria_cliente_e_nao_devolve_senha(api):
@@ -103,3 +104,55 @@ def test_login_fica_fora_do_swagger_mas_continua_no_authorize(api):
     assert "/auth/login" not in esquema["paths"]
     fluxo = esquema["components"]["securitySchemes"]["OAuth2PasswordBearer"]["flows"]["password"]
     assert fluxo["tokenUrl"] == "/auth/login"
+
+
+# ---------- trava depois de várias senhas erradas ----------
+
+
+def _entrar(api, senha, email=JOAO["email"]):
+    return api.post("/auth/login", data={"username": email, "password": senha})
+
+
+def _errar(api, vezes):
+    return [_entrar(api, "Errada@123").status_code for _ in range(vezes)]
+
+
+def test_cinco_senhas_erradas_travam_o_login_mesmo_com_a_senha_certa(api):
+    api.registrar(JOAO)
+    assert _errar(api, 5) == [401, 401, 401, 401, 429]
+    resposta = _entrar(api, SENHA)
+    assert resposta.status_code == 429
+    assert "15 min" in resposta.json()["detail"]
+    assert 0 < int(resposta.headers["Retry-After"]) <= 15 * 60
+
+
+def test_login_certo_zera_a_contagem(api):
+    api.registrar(JOAO)
+    assert _errar(api, 4) == [401] * 4
+    assert _entrar(api, SENHA).status_code == 200
+    assert _errar(api, 4) == [401] * 4
+
+
+def test_depois_dos_15_minutos_o_login_volta(api):
+    api.registrar(JOAO)
+    _errar(api, 5)
+    with api.sessao() as db:
+        conta = db.scalar(select(models.Usuario).where(models.Usuario.email == JOAO["email"]))
+        conta.travado_ate = datetime.now() - timedelta(seconds=1)
+        db.commit()
+    assert _entrar(api, SENHA).status_code == 200
+
+
+def test_email_que_nao_existe_nunca_trava(api):
+    respostas = [_entrar(api, "Errada@123", "ninguem@email.com").status_code for _ in range(7)]
+    assert respostas == [401] * 7
+
+
+def test_admin_desbloqueando_a_conta_libera_o_login_travado(api):
+    admin = api.criar_admin_direto()
+    api.registrar(JOAO)
+    _errar(api, 5)
+    with api.sessao() as db:
+        conta_id = db.scalar(select(models.Usuario.id).where(models.Usuario.email == JOAO["email"]))
+    assert api.patch(f"/admin/contas/{conta_id}", admin, json={"ativo": True}).status_code == 200
+    assert _entrar(api, SENHA).status_code == 200

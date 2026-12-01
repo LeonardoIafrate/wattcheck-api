@@ -1,9 +1,12 @@
+import math
+from datetime import datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import config, models, schemas
 from app.database import get_db
 from app.routers.comum import salvar
 from app.seguranca import criar_token, hash_senha, verificar_senha
@@ -41,10 +44,42 @@ def registrar(dados: schemas.UsuarioCriar, db: Session = Depends(get_db)):
 )
 def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """Use o e-mail no campo `username`. Devolve o token para enviar no cabeçalho
-    `Authorization: Bearer <token>` (no Swagger, use o botão Authorize)."""
+    `Authorization: Bearer <token>` (no Swagger, use o botão Authorize).
+
+    Depois de 5 senhas erradas seguidas, o login da conta trava por 15 minutos (429),
+    mesmo com a senha certa. E-mail que não existe recebe sempre o mesmo 401."""
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == form.username.strip().lower()))
-    if usuario is None or not verificar_senha(form.password, usuario.senha_hash):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="E-mail ou senha incorretos")
+    if usuario is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SENHA_ERRADA)
+
+    agora = datetime.now()
+    if usuario.travado_ate and usuario.travado_ate > agora:
+        _recusa_travado(usuario.travado_ate - agora)
+
+    if not verificar_senha(form.password, usuario.senha_hash):
+        usuario.tentativas_falhas += 1
+        if usuario.tentativas_falhas >= config.LOGIN_MAX_TENTATIVAS:
+            usuario.tentativas_falhas = 0
+            usuario.travado_ate = agora + timedelta(minutes=config.LOGIN_TRAVA_MINUTOS)
+            db.commit()
+            _recusa_travado(timedelta(minutes=config.LOGIN_TRAVA_MINUTOS))
+        db.commit()
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SENHA_ERRADA)
+
+    usuario.tentativas_falhas, usuario.travado_ate = 0, None
+    db.commit()
     if not usuario.ativo:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Esta conta está bloqueada")
     return schemas.Token(access_token=criar_token(usuario.id))
+
+
+SENHA_ERRADA = "E-mail ou senha incorretos"
+
+
+def _recusa_travado(falta: timedelta) -> None:
+    minutos = max(1, math.ceil(falta.total_seconds() / 60))
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Muitas senhas erradas seguidas. Tente de novo em {minutos} min",
+        headers={"Retry-After": str(math.ceil(falta.total_seconds()))},
+    )
