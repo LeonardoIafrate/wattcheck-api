@@ -227,6 +227,7 @@ select {
 .field {
   display: grid;
   gap: 6px;
+  align-content: start;
   min-width: 0;
   border: 0;
   margin: 0;
@@ -271,7 +272,7 @@ fieldset:disabled {
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 16px;
 }
 .with-unit {
   position: relative;
