@@ -60,3 +60,8 @@ def test_tarifa_que_ainda_nao_comecou_e_ignorada():
         f"LIGHT;2027-03-15;2028-03-14;{B1};600,00;447,90",
     )
     assert tarifas_b1(linhas, date(2026, 11, 30)) == {"light": (0.9479, "2027-03-14")}
+
+
+def test_distribuidora_que_deixou_de_existir_nao_aparece():
+    linhas = _linhas(f"CPFL JAGUARI;2017-03-01;2018-02-28;{B1};300,00;200,00")
+    assert tarifas_b1(linhas, date(2026, 11, 30)) == {}

@@ -18,7 +18,7 @@ import re
 import tempfile
 import unicodedata
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from app.tarifas import ARQUIVO
@@ -78,7 +78,8 @@ def tarifas_b1(linhas, hoje: date) -> dict[str, tuple[float, str]]:
     Quando a tarifa de uma distribuidora venceu e a ANEEL ainda não publicou a nova, fica a última."""
     melhores: dict[str, tuple[date, float, str]] = {}
     for linha, inicio, fim, valor in linhas_b1(linhas):
-        if inicio > hoje:
+        # Ainda não vale, ou venceu há mais de um ano (distribuidora que deixou de existir)
+        if inicio > hoje or fim < hoje - timedelta(days=365):
             continue
         sigla = normaliza(linha["SigAgente"])
         if sigla not in melhores or inicio > melhores[sigla][0]:
@@ -87,12 +88,13 @@ def tarifas_b1(linhas, hoje: date) -> dict[str, tuple[float, str]]:
 
 
 def mostrar_linhas(linhas, sigla: str) -> None:
-    """Para conferir uma distribuidora: todas as linhas B1 dela, da mais nova para a mais velha."""
-    achadas = [x for x in linhas_b1(linhas) if normaliza(x[0]["SigAgente"]) == normaliza(sigla)]
+    """Para conferir: as linhas B1 das siglas que contêm o texto, da mais nova à mais velha."""
+    achadas = [x for x in linhas_b1(linhas) if normaliza(sigla) in normaliza(x[0]["SigAgente"])]
     print(f"{len(achadas)} linhas B1 residenciais para {sigla}:")
     for linha, inicio, fim, valor in sorted(achadas, key=lambda x: x[1], reverse=True):
         extras = {k: v for k, v in linha.items() if k not in FILTROS and v and not k.startswith("Vlr")}
-        print(f"  {inicio} a {fim}: R$ {valor:.4f}  TUSD {linha['VlrTUSD']}  TE {linha['VlrTE']}  {extras}")
+        tusd, te = linha["VlrTUSD"], linha["VlrTE"]
+        print(f"  {linha['SigAgente']} {inicio} a {fim}: R$ {valor:.4f}  TUSD {tusd}  TE {te}  {extras}")
 
 
 def aplicar(dados: dict, encontradas: dict[str, tuple[float, str]]) -> tuple[list, list, set]:
