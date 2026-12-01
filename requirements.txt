@@ -5,3 +5,4 @@ bcrypt>=4.1
 PyJWT>=2.8
 python-multipart>=0.0.9
 python-dotenv>=1.0
+alembic>=1.13

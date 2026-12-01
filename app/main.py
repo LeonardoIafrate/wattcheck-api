@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import CORS_ORIGENS
-from app.database import Base, engine
+from app.migracoes import atualizar_banco
 from app.routers import (
     administracao,
     aparelhos_da_casa,
@@ -24,7 +24,7 @@ from app.routers import (
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    atualizar_banco()
     yield
 
 

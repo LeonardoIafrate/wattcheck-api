@@ -24,7 +24,8 @@ from pathlib import Path
 from sqlalchemy import func, select
 
 from app import calculos, config, models, tarifas
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal, engine
+from app.migracoes import atualizar_banco
 from app.seguranca import hash_senha
 
 SENHA = "Senha@123"
@@ -483,7 +484,7 @@ def main() -> None:
         copia = guardar_banco_atual()
         if copia:
             print(f"O banco anterior foi guardado em {copia}.")
-    Base.metadata.create_all(bind=engine)
+    atualizar_banco()
 
     with SessionLocal() as db:
         if db.scalar(select(func.count()).select_from(models.Usuario)):

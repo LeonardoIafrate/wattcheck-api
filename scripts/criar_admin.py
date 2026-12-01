@@ -12,12 +12,13 @@ from pydantic import ValidationError
 from sqlalchemy import or_, select
 
 from app import models, schemas
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal
+from app.migracoes import atualizar_banco
 from app.seguranca import hash_senha
 
 
 def main() -> None:
-    Base.metadata.create_all(bind=engine)
+    atualizar_banco()
     print("Novo administrador")
     try:
         dados = schemas.UsuarioCriar(

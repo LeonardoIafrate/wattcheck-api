@@ -18,7 +18,8 @@ from datetime import date
 from sqlalchemy import select
 
 from app import models
-from app.database import Base, SessionLocal, engine
+from app.database import SessionLocal
+from app.migracoes import atualizar_banco
 from app.seguranca import hash_senha
 
 SENHA = "Senha@123"
@@ -45,7 +46,7 @@ def _usuario(cpf, email, nome, nascimento, papel=models.PAPEL_CLIENTE):
 
 
 def main() -> None:
-    Base.metadata.create_all(bind=engine)
+    atualizar_banco()
     with SessionLocal() as db:
         joao = _usuario("11144477735", "joao@email.com", "João da Silva", date(1990, 5, 20))
         maria = _usuario("52998224725", "maria@email.com", "Maria da Silva", date(1992, 8, 3))
