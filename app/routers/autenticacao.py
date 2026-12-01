@@ -48,16 +48,17 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
     Depois de 5 senhas erradas seguidas, o login daquele e-mail trava por 15 minutos: até lá,
     até a senha certa recebe o mesmo 401 de senha errada. Vale também para e-mails sem conta."""
     email = form.username.strip().lower()
+    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
+    # A senha é sempre conferida, antes de tudo: sem conta, contra um hash falso. Assim toda
+    # resposta leva o mesmo tempo, com ou sem conta, travada ou não.
+    senha_certa = verificar_senha(form.password, usuario.senha_hash if usuario else hash_falso())
+
     agora = datetime.now()
     tentativa = db.get(models.TentativaLogin, email)
     if tentativa and tentativa.travado_ate:
         if tentativa.travado_ate > agora:
             _recusa_travado()
         tentativa.falhas, tentativa.travado_ate = 0, None  # a trava venceu: começa a contar de novo
-
-    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
-    # Sem conta, confere contra um hash falso: o tempo de resposta fica igual
-    senha_certa = verificar_senha(form.password, usuario.senha_hash if usuario else hash_falso())
 
     if usuario is None or not senha_certa:
         if tentativa is None:

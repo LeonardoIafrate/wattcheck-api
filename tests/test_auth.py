@@ -158,3 +158,16 @@ def test_admin_desbloqueando_a_conta_libera_o_login_travado(api):
         conta_id = db.scalar(select(models.Usuario.id).where(models.Usuario.email == JOAO["email"]))
     assert api.patch(f"/admin/contas/{conta_id}", admin, json={"ativo": True}).status_code == 200
     assert _entrar(api, SENHA).status_code == 200
+
+
+def test_login_travado_confere_a_senha_do_mesmo_jeito(api, monkeypatch):
+    """Se o travado pulasse a conferência da senha, responderia mais rápido e entregaria a trava."""
+    from app.routers import autenticacao
+
+    api.registrar(JOAO)
+    _errar(api, 5)
+    conferidas = []
+    original = autenticacao.verificar_senha
+    monkeypatch.setattr(autenticacao, "verificar_senha", lambda *a: conferidas.append(1) or original(*a))
+    assert _entrar(api, SENHA).status_code == 401
+    assert conferidas == [1]

@@ -14,7 +14,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **pytest** com 104 testes (cálculos, validações, login e trava de senha, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
+- **pytest** com 105 testes (cálculos, validações, login e trava de senha, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 
