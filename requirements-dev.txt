@@ -1,5 +1,6 @@
 -r requirements.txt
 pytest>=8.0
 pytest-cov>=5.0
+# O TestClient do Starlette 1.x usa o httpx2 (não é erro de digitação)
 httpx2>=2.13
 ruff>=0.6

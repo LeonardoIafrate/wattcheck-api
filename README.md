@@ -207,7 +207,7 @@ app/
   calculos.py        regras de consumo e custo
   tarifas.py         tarifa de cada casa pelo estado e pela distribuidora
   dados/tarifas.json tarifas das distribuidoras (ANEEL)
-  routers/           login, conta, residências, convites, aparelhos, consumo e administração
+  routers/           login, conta, residências, família, aparelhos da casa, consumo, tarifas e administração
 scripts/             dados de exemplo, primeiro admin, DDL, tarifas da ANEEL e atualização do banco
 tests/               testes com pytest
 ```

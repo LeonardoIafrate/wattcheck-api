@@ -7,10 +7,12 @@ from fastapi import FastAPI
 from app.database import Base, engine
 from app.routers import (
     administracao,
+    aparelhos_da_casa,
     autenticacao,
     calculadora,
     convites,
     eletrodomesticos,
+    familia,
     residencias,
     tarifas,
     usuarios,
@@ -48,6 +50,8 @@ app = FastAPI(
 app.include_router(autenticacao.router)
 app.include_router(usuarios.router)
 app.include_router(residencias.router)
+app.include_router(familia.router)
+app.include_router(aparelhos_da_casa.router)
 app.include_router(convites.router)
 app.include_router(eletrodomesticos.router)
 app.include_router(calculadora.router)
