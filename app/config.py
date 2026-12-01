@@ -56,6 +56,10 @@ TOKEN_EXPIRA_MINUTOS = int(os.getenv("TOKEN_EXPIRA_MINUTOS", "60"))
 LOGIN_MAX_TENTATIVAS = int(os.getenv("LOGIN_MAX_TENTATIVAS", "5"))
 LOGIN_TRAVA_MINUTOS = int(os.getenv("LOGIN_TRAVA_MINUTOS", "15"))
 
+# "Esqueci minha senha": o link aponta para o front e vale REDEFINICAO_MINUTOS
+FRONT_URL = os.getenv("FRONT_URL", "http://localhost:5173").rstrip("/")
+REDEFINICAO_MINUTOS = int(os.getenv("REDEFINICAO_MINUTOS", "30"))
+
 # Custo do bcrypt. 12 é um bom padrão. Os testes usam 4 para rodar mais rápido.
 BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))
 

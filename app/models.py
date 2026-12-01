@@ -158,3 +158,20 @@ class TentativaLogin(Base):
     email: Mapped[str] = mapped_column(String(120), primary_key=True)
     falhas: Mapped[int] = mapped_column(Integer, default=0)
     travado_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RedefinicaoSenha(Base):
+    """Pedido de "esqueci minha senha". Guarda só o hash do código: quem lê o banco não
+    consegue usar o link. Vale 30 minutos e uma vez só."""
+
+    __tablename__ = "redefinicao_senha"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    usuario_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("usuario.id", ondelete="CASCADE", name="fk_redefinicao_usuario"), index=True
+    )
+    codigo_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expira_em: Mapped[datetime] = mapped_column(DateTime)
+    usado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    usuario: Mapped[Usuario] = relationship()

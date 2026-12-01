@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,9 +9,12 @@ from sqlalchemy.orm import Session
 from app import config, models, schemas
 from app.database import get_db
 from app.routers.comum import salvar
-from app.seguranca import criar_token, hash_falso, hash_senha, verificar_senha
+from app.seguranca import criar_token, hash_codigo, hash_falso, hash_senha, novo_codigo, verificar_senha
 
 router = APIRouter(prefix="/auth", tags=["Login"])
+
+# O logger do uvicorn já aparece no terminal sem configurar nada
+log = logging.getLogger("uvicorn.error")
 
 
 @router.post(
@@ -88,3 +92,68 @@ def _recusa_travado() -> None:
     """Travado responde igual a senha errada: quem tenta adivinhar não descobre que a conta
     existe nem que travou. Quem é dono da conta espera os 15 minutos ou pede ao admin."""
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SENHA_ERRADA)
+
+
+PEDIDO_RECEBIDO = "Se existir uma conta com esse e-mail, enviamos um link para redefinir a senha."
+LINK_INVALIDO = "Este link é inválido, já foi usado ou venceu. Peça outro em Esqueci minha senha."
+
+
+@router.post(
+    "/esqueci-senha",
+    response_model=schemas.Mensagem,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Pede um link para redefinir a senha",
+)
+def esqueci_senha(dados: schemas.EsqueciSenha, db: Session = Depends(get_db)):
+    """A resposta é sempre a mesma, com ou sem conta, para não revelar quem tem conta.
+
+    Quando a conta existe e está ativa, gera um link que vale 30 minutos e uma vez só, e os
+    links pedidos antes deixam de valer. Ainda não há envio de e-mail: o link aparece no
+    terminal da API."""
+    email = dados.email.strip().lower()
+    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
+    if usuario and usuario.ativo:
+        agora = datetime.now()
+        for antigo in db.scalars(
+            select(models.RedefinicaoSenha).where(
+                models.RedefinicaoSenha.usuario_id == usuario.id, models.RedefinicaoSenha.usado_em.is_(None)
+            )
+        ):
+            antigo.usado_em = agora
+        codigo = novo_codigo()
+        db.add(
+            models.RedefinicaoSenha(
+                usuario_id=usuario.id,
+                codigo_hash=hash_codigo(codigo),
+                expira_em=agora + timedelta(minutes=config.REDEFINICAO_MINUTOS),
+            )
+        )
+        db.commit()
+        enviar_link(usuario.email, f"{config.FRONT_URL}/redefinir-senha?codigo={codigo}")
+    return schemas.Mensagem(mensagem=PEDIDO_RECEBIDO)
+
+
+def enviar_link(email: str, link: str) -> None:
+    """Por enquanto só escreve no terminal. Quando houver um serviço de e-mail, é aqui."""
+    log.info("Link para redefinir a senha de %s: %s", email, link)
+
+
+@router.post(
+    "/redefinir-senha",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Troca a senha com o código do link",
+)
+def redefinir_senha(dados: schemas.RedefinirSenha, db: Session = Depends(get_db)):
+    """Depois de trocar, o link não vale mais e a trava de senhas erradas daquele e-mail
+    é zerada. Os tokens de login que já existiam continuam valendo até vencer."""
+    agora = datetime.now()
+    Redefinicao = models.RedefinicaoSenha
+    pedido = db.scalar(select(Redefinicao).where(Redefinicao.codigo_hash == hash_codigo(dados.codigo)))
+    if pedido is None or pedido.usado_em is not None or pedido.expira_em <= agora:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=LINK_INVALIDO)
+    pedido.usado_em = agora
+    pedido.usuario.senha_hash = hash_senha(dados.nova_senha)
+    tentativa = db.get(models.TentativaLogin, pedido.usuario.email)
+    if tentativa:
+        db.delete(tentativa)
+    db.commit()

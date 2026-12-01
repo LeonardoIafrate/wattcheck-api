@@ -1,5 +1,6 @@
 """Senhas (bcrypt) e tokens de login (JWT)."""
 
+import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 from functools import cache
@@ -39,3 +40,14 @@ def ler_token(token: str) -> int | None:
         return int(dados["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         return None
+
+
+def novo_codigo() -> str:
+    """Código do link de redefinição de senha: longo demais para ser adivinhado."""
+    return secrets.token_urlsafe(32)
+
+
+def hash_codigo(codigo: str) -> str:
+    """O banco guarda só o SHA-256 do código. O código é aleatório e longo, então não
+    precisa do bcrypt (que é lento de propósito para senhas, que são curtas)."""
+    return hashlib.sha256(codigo.encode("utf-8")).hexdigest()

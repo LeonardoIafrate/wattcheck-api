@@ -126,6 +126,21 @@ class TrocarSenha(BaseModel):
     _v_senha = field_validator("nova_senha")(_senha)
 
 
+class EsqueciSenha(BaseModel):
+    email: str = Field(max_length=120, examples=["joao@email.com"])
+
+
+class RedefinirSenha(BaseModel):
+    codigo: str = Field(min_length=20, max_length=100, description="O código que veio no link")
+    nova_senha: str
+
+    _v_senha = field_validator("nova_senha")(_senha)
+
+
+class Mensagem(BaseModel):
+    mensagem: str
+
+
 class UsuarioSaida(BaseModel):
     """Os dados do próprio usuário. A senha (nem o hash) nunca volta na resposta."""
 
