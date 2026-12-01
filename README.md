@@ -78,7 +78,8 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada 
 - O dono não sai da própria casa: antes, ele passa a casa para outro membro.
 - Se a conta do dono for excluída, a casa passa para o membro que está na família há mais tempo. Se não houver outro membro, a casa e os aparelhos são excluídos.
 - O sistema não deixa bloquear nem excluir o último administrador ativo.
-- Depois de **5 senhas erradas seguidas**, o login da conta trava por **15 minutos** e responde **429**, mesmo com a senha certa, com o cabeçalho `Retry-After`. Um login certo zera a contagem, e o admin destrava na hora ao desbloquear a conta. Um e-mail que não existe recebe sempre o mesmo 401, para não revelar quem tem conta. Os limites ficam no `.env` (`LOGIN_MAX_TENTATIVAS` e `LOGIN_TRAVA_MINUTOS`).
+- Depois de **5 senhas erradas seguidas**, o login daquele e-mail trava por **15 minutos**. Enquanto isso, até a senha certa recebe o mesmo **401** de senha errada. Um login certo zera a contagem, e o admin destrava na hora ao desbloquear a conta. Os limites ficam no `.env` (`LOGIN_MAX_TENTATIVAS` e `LOGIN_TRAVA_MINUTOS`).
+- O login não revela quem tem conta: e-mails sem conta também são contados e travados (tabela `tentativa_login`), a resposta é sempre a mesma e a senha é conferida contra um hash falso, para o tempo de resposta também ser igual.
 
 ## Endpoints
 
@@ -185,7 +186,7 @@ As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e 
 
 ## Banco de dados
 
-Cinco tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite` e `eletrodomestico`. Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
+Seis tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite`, `eletrodomestico` e `tentativa_login` (senhas erradas seguidas por e-mail). Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
 
 Quem já tinha um `energia.db` de uma versão anterior pode acrescentar as colunas novas sem perder os dados com `python -m scripts.atualizar_banco`.
 

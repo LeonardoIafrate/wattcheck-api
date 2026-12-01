@@ -1,5 +1,12 @@
 -- Modelo do banco (SQLite). Gerado por scripts/gerar_ddl.py
 
+CREATE TABLE tentativa_login (
+	email VARCHAR(120) NOT NULL, 
+	falhas INTEGER NOT NULL, 
+	travado_ate DATETIME, 
+	PRIMARY KEY (email)
+);
+
 CREATE TABLE usuario (
 	id INTEGER NOT NULL, 
 	cpf VARCHAR(11) NOT NULL, 
@@ -9,8 +16,6 @@ CREATE TABLE usuario (
 	senha_hash VARCHAR(60) NOT NULL, 
 	papel VARCHAR(10) NOT NULL, 
 	ativo BOOLEAN NOT NULL, 
-	tentativas_falhas INTEGER DEFAULT '0' NOT NULL, 
-	travado_ate DATETIME, 
 	PRIMARY KEY (id), 
 	CONSTRAINT uq_usuario_cpf UNIQUE (cpf), 
 	CONSTRAINT uq_usuario_email UNIQUE (email), 

@@ -119,11 +119,10 @@ def _errar(api, vezes):
 
 def test_cinco_senhas_erradas_travam_o_login_mesmo_com_a_senha_certa(api):
     api.registrar(JOAO)
-    assert _errar(api, 5) == [401, 401, 401, 401, 429]
+    assert _errar(api, 5) == [401] * 5
     resposta = _entrar(api, SENHA)
-    assert resposta.status_code == 429
-    assert "15 min" in resposta.json()["detail"]
-    assert 0 < int(resposta.headers["Retry-After"]) <= 15 * 60
+    assert resposta.status_code == 401  # travado responde igual a senha errada
+    assert resposta.json() == {"detail": "E-mail ou senha incorretos"}
 
 
 def test_login_certo_zera_a_contagem(api):
@@ -137,15 +136,18 @@ def test_depois_dos_15_minutos_o_login_volta(api):
     api.registrar(JOAO)
     _errar(api, 5)
     with api.sessao() as db:
-        conta = db.scalar(select(models.Usuario).where(models.Usuario.email == JOAO["email"]))
-        conta.travado_ate = datetime.now() - timedelta(seconds=1)
+        db.get(models.TentativaLogin, JOAO["email"]).travado_ate = datetime.now() - timedelta(seconds=1)
         db.commit()
     assert _entrar(api, SENHA).status_code == 200
 
 
-def test_email_que_nao_existe_nunca_trava(api):
-    respostas = [_entrar(api, "Errada@123", "ninguem@email.com").status_code for _ in range(7)]
-    assert respostas == [401] * 7
+def test_email_sem_conta_trava_igual_para_nao_revelar_quem_tem_conta(api):
+    api.registrar(JOAO)
+    com_conta = [_entrar(api, "Errada@123") for _ in range(6)]
+    sem_conta = [_entrar(api, "Errada@123", "ninguem@email.com") for _ in range(6)]
+    assert [r.status_code for r in com_conta] == [r.status_code for r in sem_conta] == [401] * 6
+    assert [r.json() for r in com_conta] == [r.json() for r in sem_conta]
+    assert [dict(r.headers) for r in com_conta][0].keys() == [dict(r.headers) for r in sem_conta][0].keys()
 
 
 def test_admin_desbloqueando_a_conta_libera_o_login_travado(api):

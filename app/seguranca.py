@@ -1,6 +1,8 @@
 """Senhas (bcrypt) e tokens de login (JWT)."""
 
+import secrets
 from datetime import UTC, datetime, timedelta
+from functools import cache
 
 import bcrypt
 import jwt
@@ -16,6 +18,13 @@ def hash_senha(senha: str) -> str:
 
 def verificar_senha(senha: str, senha_hash: str) -> bool:
     return bcrypt.checkpw(senha.encode("utf-8"), senha_hash.encode("utf-8"))
+
+
+@cache
+def hash_falso() -> str:
+    """Hash usado quando o e-mail não tem conta. Conferir a senha contra ele leva o mesmo
+    tempo que contra um hash de verdade, então o tempo de resposta não revela quem tem conta."""
+    return hash_senha(secrets.token_urlsafe(16))
 
 
 def criar_token(usuario_id: int) -> str:

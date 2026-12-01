@@ -43,9 +43,6 @@ class Usuario(Base):
     senha_hash: Mapped[str] = mapped_column(String(60))
     papel: Mapped[str] = mapped_column(String(10), default=PAPEL_CLIENTE)
     ativo: Mapped[bool] = mapped_column(Boolean, default=True)
-    # Proteção contra quem tenta adivinhar a senha: erros seguidos e até quando o login fica travado
-    tentativas_falhas: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
-    travado_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     vinculos: Mapped[list["Membro"]] = relationship(
         back_populates="usuario", cascade="all, delete-orphan", passive_deletes=True
@@ -148,3 +145,16 @@ class Eletrodomestico(Base):
     )
 
     residencia: Mapped[Residencia] = relationship(back_populates="eletrodomesticos")
+
+
+class TentativaLogin(Base):
+    """Senhas erradas seguidas por e-mail, para travar quem tenta adivinhar a senha.
+
+    Fica fora da tabela usuario de propósito: e-mails que não têm conta também são contados
+    e travados, então a resposta não revela quem tem conta."""
+
+    __tablename__ = "tentativa_login"
+
+    email: Mapped[str] = mapped_column(String(120), primary_key=True)
+    falhas: Mapped[int] = mapped_column(Integer, default=0)
+    travado_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

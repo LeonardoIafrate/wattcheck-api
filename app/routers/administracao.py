@@ -61,7 +61,9 @@ def alterar_status(
         garante_outro_admin(db, conta)
     conta.ativo = dados.ativo
     if dados.ativo:  # desbloquear também libera o login travado por senhas erradas
-        conta.tentativas_falhas, conta.travado_ate = 0, None
+        tentativa = db.get(models.TentativaLogin, conta.email)
+        if tentativa:
+            db.delete(tentativa)
     db.commit()
     return conta
 

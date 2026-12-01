@@ -1,4 +1,3 @@
-import math
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -9,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import config, models, schemas
 from app.database import get_db
 from app.routers.comum import salvar
-from app.seguranca import criar_token, hash_senha, verificar_senha
+from app.seguranca import criar_token, hash_falso, hash_senha, verificar_senha
 
 router = APIRouter(prefix="/auth", tags=["Login"])
 
@@ -46,28 +45,36 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
     """Use o e-mail no campo `username`. Devolve o token para enviar no cabeçalho
     `Authorization: Bearer <token>` (no Swagger, use o botão Authorize).
 
-    Depois de 5 senhas erradas seguidas, o login da conta trava por 15 minutos (429),
-    mesmo com a senha certa. E-mail que não existe recebe sempre o mesmo 401."""
-    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == form.username.strip().lower()))
-    if usuario is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SENHA_ERRADA)
-
+    Depois de 5 senhas erradas seguidas, o login daquele e-mail trava por 15 minutos: até lá,
+    até a senha certa recebe o mesmo 401 de senha errada. Vale também para e-mails sem conta."""
+    email = form.username.strip().lower()
     agora = datetime.now()
-    if usuario.travado_ate and usuario.travado_ate > agora:
-        _recusa_travado(usuario.travado_ate - agora)
+    tentativa = db.get(models.TentativaLogin, email)
+    if tentativa and tentativa.travado_ate:
+        if tentativa.travado_ate > agora:
+            _recusa_travado()
+        tentativa.falhas, tentativa.travado_ate = 0, None  # a trava venceu: começa a contar de novo
 
-    if not verificar_senha(form.password, usuario.senha_hash):
-        usuario.tentativas_falhas += 1
-        if usuario.tentativas_falhas >= config.LOGIN_MAX_TENTATIVAS:
-            usuario.tentativas_falhas = 0
-            usuario.travado_ate = agora + timedelta(minutes=config.LOGIN_TRAVA_MINUTOS)
+    usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
+    # Sem conta, confere contra um hash falso: o tempo de resposta fica igual
+    senha_certa = verificar_senha(form.password, usuario.senha_hash if usuario else hash_falso())
+
+    if usuario is None or not senha_certa:
+        if tentativa is None:
+            tentativa = models.TentativaLogin(email=email, falhas=0)
+            db.add(tentativa)
+        tentativa.falhas += 1
+        if tentativa.falhas >= config.LOGIN_MAX_TENTATIVAS:
+            tentativa.falhas = 0
+            tentativa.travado_ate = agora + timedelta(minutes=config.LOGIN_TRAVA_MINUTOS)
             db.commit()
-            _recusa_travado(timedelta(minutes=config.LOGIN_TRAVA_MINUTOS))
+            _recusa_travado()
         db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SENHA_ERRADA)
 
-    usuario.tentativas_falhas, usuario.travado_ate = 0, None
-    db.commit()
+    if tentativa:
+        db.delete(tentativa)  # login certo zera a contagem
+        db.commit()
     if not usuario.ativo:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Esta conta está bloqueada")
     return schemas.Token(access_token=criar_token(usuario.id))
@@ -76,10 +83,7 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
 SENHA_ERRADA = "E-mail ou senha incorretos"
 
 
-def _recusa_travado(falta: timedelta) -> None:
-    minutos = max(1, math.ceil(falta.total_seconds() / 60))
-    raise HTTPException(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        detail=f"Muitas senhas erradas seguidas. Tente de novo em {minutos} min",
-        headers={"Retry-After": str(math.ceil(falta.total_seconds()))},
-    )
+def _recusa_travado() -> None:
+    """Travado responde igual a senha errada: quem tenta adivinhar não descobre que a conta
+    existe nem que travou. Quem é dono da conta espera os 15 minutos ou pede ao admin."""
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SENHA_ERRADA)
