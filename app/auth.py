@@ -8,7 +8,7 @@ from app import models
 from app.database import get_db
 from app.seguranca import ler_token
 
-oauth2 = OAuth2PasswordBearer(tokenUrl="/auth/login")
+oauth2 = OAuth2PasswordBearer(tokenUrl="auth/login")  # relativo: funciona também atrás do /api
 
 
 def usuario_atual(token: str = Depends(oauth2), db: Session = Depends(get_db)) -> models.Usuario:

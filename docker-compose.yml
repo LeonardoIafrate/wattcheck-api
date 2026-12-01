@@ -1,0 +1,30 @@
+# Sobe a API e o front juntos:   docker compose up --build
+# Abra http://localhost:8080 (a documentação da API fica em http://localhost:8080/api/docs)
+services:
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: sqlite:////dados/energia.db
+      ROOT_PATH: /api
+      FORWARDED_ALLOW_IPS: "*" # a API não fica exposta: só o nginx fala com ela
+      FRONT_URL: ${FRONT_URL:-http://localhost:8080}
+      CORS_ORIGENS: ${FRONT_URL:-http://localhost:8080}
+      DADOS_INICIAIS: ${DADOS_INICIAIS:-completo}
+    volumes:
+      - dados:/dados
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports:
+      - "${PORTA:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  dados:

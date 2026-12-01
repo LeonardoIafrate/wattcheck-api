@@ -46,7 +46,8 @@ export function lerErro(status: number, corpo: unknown): ErroApi {
 type Consulta = Record<string, string | number | boolean | null | undefined>
 
 function montarUrl(caminho: string, consulta?: Consulta) {
-  const url = new URL(API_URL + caminho)
+  // Com VITE_API_URL=/api (docker), o endereço é relativo ao próprio site
+  const url = new URL(API_URL + caminho, window.location.origin)
   for (const [chave, valor] of Object.entries(consulta ?? {})) {
     if (valor !== undefined && valor !== null && valor !== '') url.searchParams.set(chave, String(valor))
   }

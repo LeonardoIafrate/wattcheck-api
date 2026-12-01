@@ -15,13 +15,30 @@ O projeto tem duas partes: a **API** em FastAPI (esta pasta) e o **front** em Re
 ## Tecnologias
 
 - **Python 3.11+** e **FastAPI**
-- **SQLAlchemy 2** com **SQLite**
+- **SQLAlchemy 2** com **SQLite** e migrações com **Alembic**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
 - **React 19**, **TypeScript**, **Vite**, **React Router** e **TanStack Query** no front, com **Vitest** e **Testing Library**
-- **pytest** com 136 testes e 98% de cobertura (cálculos, validações, login, trava de senha por e-mail e por IP, redefinição de senha, permissões, família, convites, busca, ordenação e conta de luz) e **ruff**, rodando no **GitHub Actions**
+- **Docker** e **docker compose**: API e front sobem juntos, com o nginx servindo o front e repassando `/api`
+- **pytest** com 139 testes e 98% de cobertura (cálculos, validações, login, trava de senha por e-mail e por IP, redefinição de senha, permissões, família, convites, busca, ordenação e conta de luz) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
+
+### Com Docker (um comando)
+
+Com o [Docker](https://www.docker.com/products/docker-desktop/) instalado, na pasta do projeto:
+
+```bash
+docker compose up --build
+```
+
+Abra http://localhost:8080 e entre com uma das contas do banco cheio (senha `Senha@123`), por exemplo `gabriela.souza@email.com`. A documentação da API fica em http://localhost:8080/api/docs.
+
+- Na primeira vez, o container da API cria o banco com o [banco cheio](#banco-cheio-para-usar-o-front). Para começar vazio, rode `DADOS_INICIAIS=vazio docker compose up --build` (ou `exemplo`, para a família pequena). O banco fica no volume `dados` e sobrevive a `docker compose down`. Para zerar, use `docker compose down -v`.
+- Para usar outra porta: `PORTA=3000 docker compose up`.
+- O `.env` da pasta é lido pelo container da API. O caminho do banco, o endereço do front e o CORS o próprio compose define.
+
+### Sem Docker
 
 ```bash
 python -m venv .venv
@@ -60,7 +77,7 @@ Ele cria 82 contas (80 clientes com CPF válido, 4 delas bloqueadas, e 2 adminis
 | `jose.santos@email.com` | conta bloqueada (o login responde 403) |
 | `admin@energia.com` | administrador, com 5 páginas de contas |
 
-O banco `energia.db` é criado sozinho na primeira execução. Para mudar o caminho do banco, a tarifa ou a chave dos tokens, copie `.env.example` para `.env` e ajuste.
+O banco `energia.db` é criado sozinho na primeira execução, e a API aplica as migrações que faltarem toda vez que sobe (veja [Banco de dados](#banco-de-dados)). Para mudar o caminho do banco, a tarifa ou a chave dos tokens, copie `.env.example` para `.env` e ajuste.
 
 - **Chave dos tokens:** gere uma com `python -c "import secrets; print(secrets.token_urlsafe(64))"` e coloque em `SECRET_KEY`. Com `AMBIENTE=producao`, a API não sobe se a chave for a de exemplo ou tiver menos de 32 caracteres.
 - **Front:** `CORS_ORIGENS` lista os endereços que podem chamar a API pelo navegador, separados por vírgula. O padrão libera o Vite local (`http://localhost:5173`).
@@ -254,15 +271,36 @@ As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e 
 
 Nove tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite`, `eletrodomestico`, `conta_luz` (a conta de luz de cada mês), `tentativa_login` (senhas erradas seguidas por e-mail), `tentativa_ip` (senhas erradas por IP) e `redefinicao_senha` (links de esqueci minha senha). Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos, os convites e as contas de luz dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
 
-Quem já tinha um `energia.db` de uma versão anterior pode acrescentar as colunas novas sem perder os dados com `python -m scripts.atualizar_banco`.
+As mudanças no banco são feitas com migrações do **Alembic**, na pasta `migracoes/`. A API aplica as que faltam sempre que sobe, e o mesmo pode ser feito pelo terminal com `python -m scripts.atualizar_banco` (ou `alembic upgrade head`). Um `energia.db` criado antes do Alembic também funciona: as colunas que faltam são criadas sem perder dados, e o banco passa a ser acompanhado pelas migrações.
+
+Para mudar um modelo:
+
+```bash
+# 1. altere app/models.py
+alembic revision --autogenerate -m "o que mudou"   # 2. gera a migração em migracoes/versions/
+# 3. confira o arquivo gerado; a API aplica na próxima vez que subir
+```
+
+Um teste confere que as migrações criam exatamente o banco que os modelos descrevem, então esquecer uma migração quebra o pytest.
 
 ![Diagrama do banco](docs/diagrama.png)
+
+## Colocando no ar
+
+O `docker compose` já é o jeito de publicar: em qualquer servidor com Docker (uma VPS, por exemplo), basta clonar o projeto, criar o `.env` e rodar `docker compose up -d --build`. O que muda em produção:
+
+- `.env` com `AMBIENTE=producao` e uma `SECRET_KEY` própria (a API não sobe com a chave de exemplo);
+- `FRONT_URL` com o endereço público do site (é usado no link de redefinir senha e no CORS);
+- HTTPS na frente, com o proxy do próprio provedor ou um Caddy/Traefik apontando para a porta do container `web`.
+
+A trava de login por IP usa o IP real de quem acessa: o nginx manda esse IP no `X-Forwarded-For` (sobrescrevendo o que vier do navegador) e o uvicorn só confia nesse cabeçalho vindo dos IPs em `FORWARDED_ALLOW_IPS`. No compose, a API não tem porta aberta para fora e só o nginx fala com ela. Se a API rodar sem Docker atrás de outro proxy, coloque o IP desse proxy em `FORWARDED_ALLOW_IPS`.
 
 ## Estrutura
 
 ```
 app/
   main.py            cria a API e registra as rotas
+  migracoes.py       aplica as migrações do Alembic (e ajusta bancos antigos)
   config.py          variáveis de ambiente (.env)
   database.py        conexão SQLAlchemy/SQLite
   models.py          tabelas
@@ -274,6 +312,10 @@ app/
   tarifas.py         tarifa de cada casa pelo estado e pela distribuidora
   dados/tarifas.json tarifas das distribuidoras (ANEEL)
   routers/           login, conta, residências, família, aparelhos da casa, consumo, contas de luz, tarifas e administração
+migracoes/           migrações do Alembic (versions/0001_tabelas_iniciais.py é o banco inicial)
+docker/              script que sobe a API no container
+Dockerfile           imagem da API; web/Dockerfile e web/nginx.conf montam o front
+docker-compose.yml   API + front com um comando
 scripts/             dados de exemplo, primeiro admin, DDL, tarifas da ANEEL e atualização do banco
 tests/               testes com pytest
 web/                 front em React (telas, cliente da API e testes)

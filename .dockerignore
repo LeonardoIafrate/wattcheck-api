@@ -1,0 +1,15 @@
+.git
+.github
+.venv
+venv
+web
+tests
+docs
+htmlcov
+.coverage
+.pytest_cache
+.ruff_cache
+graphify-out
+**/__pycache__
+*.db
+.env

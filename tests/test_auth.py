@@ -103,7 +103,8 @@ def test_login_fica_fora_do_swagger_mas_continua_no_authorize(api):
     esquema = api.client.get("/openapi.json").json()
     assert "/auth/login" not in esquema["paths"]
     fluxo = esquema["components"]["securitySchemes"]["OAuth2PasswordBearer"]["flows"]["password"]
-    assert fluxo["tokenUrl"] == "/auth/login"
+    # Relativo ao /openapi.json, para o Authorize funcionar também atrás do /api do docker
+    assert fluxo["tokenUrl"] == "auth/login"
 
 
 # ---------- trava depois de várias senhas erradas ----------
