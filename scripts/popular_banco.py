@@ -2,6 +2,10 @@
 
 Uso: python -m scripts.popular_banco
 
+Só roda num banco sem nenhuma das contas abaixo (nem o mesmo e-mail nem o mesmo CPF). Para não
+mexer no seu energia.db, crie um banco separado só para os exemplos (PowerShell):
+  $env:DATABASE_URL="sqlite:///./exemplo.db"; python -m scripts.popular_banco
+
 Contas criadas (senha de todas: Senha@123):
   joao@email.com   dono da "Casa da família Silva", com 6 aparelhos
   maria@email.com  membro da casa do João (convite aceito)
@@ -43,17 +47,23 @@ def _usuario(cpf, email, nome, nascimento, papel=models.PAPEL_CLIENTE):
 def main() -> None:
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
-        if db.scalar(select(models.Usuario).where(models.Usuario.email == "joao@email.com")):
-            print("O banco já tem os dados de exemplo.")
-            return
-
         joao = _usuario("11144477735", "joao@email.com", "João da Silva", date(1990, 5, 20))
         maria = _usuario("52998224725", "maria@email.com", "Maria da Silva", date(1992, 8, 3))
         pedro = _usuario("39053344705", "pedro@email.com", "Pedro Souza", date(2001, 1, 15))
         admin = _usuario(
             "98765432100", "admin@energia.com", "Ana Admin", date(1985, 3, 10), models.PAPEL_ADMIN
         )
-        db.add_all([joao, maria, pedro, admin])
+        contas = [joao, maria, pedro, admin]
+        emails, cpfs = [c.email for c in contas], [c.cpf for c in contas]
+        repetidas = db.scalars(
+            select(models.Usuario).where(models.Usuario.email.in_(emails) | models.Usuario.cpf.in_(cpfs))
+        ).all()
+        if repetidas:
+            print("O banco já tem contas com o e-mail ou o CPF dos exemplos:")
+            print("  " + ", ".join(sorted(c.email for c in repetidas)))
+            print("Use um banco separado para os exemplos (veja o topo deste arquivo).")
+            return
+        db.add_all(contas)
         db.flush()
 
         casa = models.Residencia(
