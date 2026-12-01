@@ -47,3 +47,16 @@ def test_aplica_pela_sigla_e_lista_quem_nao_foi_encontrado():
 def test_normaliza_tira_acento_e_simbolos():
     assert normaliza("CPFL-Paulista") == "cpflpaulista"
     assert normaliza("Força e Luz João Cesa") == "forcaeluzjoaocesa"
+
+
+def test_tarifa_vencida_sem_nova_publicada_fica_a_ultima():
+    linhas = _linhas(f"CERIM;2025-11-30;2026-11-29;{B1};500,00;382,30")
+    assert tarifas_b1(linhas, date(2026, 11, 30)) == {"cerim": (0.8823, "2026-11-29")}
+
+
+def test_tarifa_que_ainda_nao_comecou_e_ignorada():
+    linhas = _linhas(
+        f"LIGHT;2026-03-15;2027-03-14;{B1};500,00;447,90",
+        f"LIGHT;2027-03-15;2028-03-14;{B1};600,00;447,90",
+    )
+    assert tarifas_b1(linhas, date(2026, 11, 30)) == {"light": (0.9479, "2027-03-14")}

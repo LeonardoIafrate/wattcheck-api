@@ -3,6 +3,7 @@
     python -m scripts.atualizar_tarifas              # baixa o CSV da ANEEL e grava
     python -m scripts.atualizar_tarifas --simular    # só mostra o que mudaria
     python -m scripts.atualizar_tarifas --arquivo tarifas.csv   # usa um CSV já baixado
+    python -m scripts.atualizar_tarifas --arquivo tarifas.csv --detalhe LIGHT   # linhas de uma distribuidora
 
 Usa a tarifa B1 residencial convencional (TUSD + TE, sem impostos) vigente hoje de cada
 distribuidora. A ANEEL identifica a distribuidora pela sigla (SigAgente); no tarifas.json, cada
@@ -56,23 +57,42 @@ def _data(valor: str) -> date:
     return date.fromisoformat(valor.strip()[:10])
 
 
-def tarifas_b1(linhas, hoje: date) -> dict[str, tuple[float, str]]:
-    """{sigla normalizada: (R$/kWh, vigente até)} com a tarifa vigente hoje de cada distribuidora."""
-    melhores: dict[str, tuple[date, float, str]] = {}
+def linhas_b1(linhas):
+    """As linhas da tarifa B1 residencial convencional em R$/MWh, já com o valor em R$/kWh."""
     for linha in linhas:
         if any(_texto(linha.get(campo, "")) != valor for campo, valor in FILTROS.items()):
             continue
-        inicio, fim = _data(linha["DatInicioVigencia"]), _data(linha["DatFimVigencia"])
-        if not inicio <= hoje <= fim:
+        # Linhas com acessante são o que uma distribuidora cobra de outra, não do morador.
+        if _texto(linha.get("SigAgenteAcessante", "")) not in ("", "nao se aplica"):
             continue
         # O CSV traz R$/MWh. Algumas linhas repetem a tarifa por unidade; ficamos com a de MWh.
         if "mwh" not in normaliza(linha.get("DscUnidadeTerciaria", "MWh")):
             continue
         valor = (_numero(linha["VlrTUSD"]) + _numero(linha["VlrTE"])) / 1000
+        yield linha, _data(linha["DatInicioVigencia"]), _data(linha["DatFimVigencia"]), round(valor, 4)
+
+
+def tarifas_b1(linhas, hoje: date) -> dict[str, tuple[float, str]]:
+    """{sigla normalizada: (R$/kWh, vigente até)} com a tarifa mais recente que já começou a valer.
+
+    Quando a tarifa de uma distribuidora venceu e a ANEEL ainda não publicou a nova, fica a última."""
+    melhores: dict[str, tuple[date, float, str]] = {}
+    for linha, inicio, fim, valor in linhas_b1(linhas):
+        if inicio > hoje:
+            continue
         sigla = normaliza(linha["SigAgente"])
         if sigla not in melhores or inicio > melhores[sigla][0]:
-            melhores[sigla] = (inicio, round(valor, 4), fim.isoformat())
+            melhores[sigla] = (inicio, valor, fim.isoformat())
     return {sigla: (valor, fim) for sigla, (_, valor, fim) in melhores.items()}
+
+
+def mostrar_linhas(linhas, sigla: str) -> None:
+    """Para conferir uma distribuidora: todas as linhas B1 dela, da mais nova para a mais velha."""
+    achadas = [x for x in linhas_b1(linhas) if normaliza(x[0]["SigAgente"]) == normaliza(sigla)]
+    print(f"{len(achadas)} linhas B1 residenciais para {sigla}:")
+    for linha, inicio, fim, valor in sorted(achadas, key=lambda x: x[1], reverse=True):
+        extras = {k: v for k, v in linha.items() if k not in FILTROS and v and not k.startswith("Vlr")}
+        print(f"  {inicio} a {fim}: R$ {valor:.4f}  TUSD {linha['VlrTUSD']}  TE {linha['VlrTE']}  {extras}")
 
 
 def aplicar(dados: dict, encontradas: dict[str, tuple[float, str]]) -> tuple[list, list, set]:
@@ -122,6 +142,7 @@ def main() -> None:
     )
     parser.add_argument("--arquivo", type=Path, help="CSV da ANEEL já baixado")
     parser.add_argument("--simular", action="store_true", help="mostra as mudanças sem gravar")
+    parser.add_argument("--detalhe", metavar="SIGLA", help="só lista as linhas da ANEEL de uma distribuidora")
     args = parser.parse_args()
 
     if args.arquivo:
@@ -130,6 +151,11 @@ def main() -> None:
         print("Baixando o CSV da ANEEL (pode levar alguns minutos)...")
         caminho = Path(tempfile.gettempdir()) / "tarifas-aneel.csv"
         urllib.request.urlretrieve(URL_ANEEL, caminho)
+        print(f"CSV salvo em {caminho} (use --arquivo para não baixar de novo).")
+
+    if args.detalhe:
+        mostrar_linhas(_ler_csv(caminho), args.detalhe)
+        return
 
     hoje = date.today()
     encontradas = tarifas_b1(_ler_csv(caminho), hoje)
