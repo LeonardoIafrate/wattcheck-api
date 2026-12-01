@@ -60,6 +60,12 @@ LOGIN_TRAVA_MINUTOS = int(os.getenv("LOGIN_TRAVA_MINUTOS", "15"))
 FRONT_URL = os.getenv("FRONT_URL", "http://localhost:5173").rstrip("/")
 REDEFINICAO_MINUTOS = int(os.getenv("REDEFINICAO_MINUTOS", "30"))
 
+# Limite por IP, somando todos os e-mails: LOGIN_IP_MAX_FALHAS senhas erradas em
+# LOGIN_IP_JANELA_MINUTOS deixam o IP LOGIN_IP_TRAVA_MINUTOS sem tentar login (429).
+LOGIN_IP_MAX_FALHAS = int(os.getenv("LOGIN_IP_MAX_FALHAS", "20"))
+LOGIN_IP_JANELA_MINUTOS = int(os.getenv("LOGIN_IP_JANELA_MINUTOS", "15"))
+LOGIN_IP_TRAVA_MINUTOS = int(os.getenv("LOGIN_IP_TRAVA_MINUTOS", "15"))
+
 # Custo do bcrypt. 12 é um bom padrão. Os testes usam 4 para rodar mais rápido.
 BCRYPT_ROUNDS = int(os.getenv("BCRYPT_ROUNDS", "12"))
 

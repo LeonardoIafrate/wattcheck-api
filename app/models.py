@@ -175,3 +175,15 @@ class RedefinicaoSenha(Base):
     usado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     usuario: Mapped[Usuario] = relationship()
+
+
+class TentativaIp(Base):
+    """Senhas erradas por IP, em qualquer e-mail. Pega quem testa uma senha comum em muitas
+    contas, o que a trava por e-mail (tentativa_login) não vê."""
+
+    __tablename__ = "tentativa_ip"
+
+    ip: Mapped[str] = mapped_column(String(45), primary_key=True)
+    falhas: Mapped[int] = mapped_column(Integer, default=0)
+    janela_inicio: Mapped[datetime] = mapped_column(DateTime)
+    travado_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -1,7 +1,7 @@
 import logging
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -45,26 +45,35 @@ def registrar(dados: schemas.UsuarioCriar, db: Session = Depends(get_db)):
     summary="Entra com e-mail e senha",
     include_in_schema=False,  # o botão Authorize do Swagger já chama esta rota
 )
-def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     """Use o e-mail no campo `username`. Devolve o token para enviar no cabeçalho
     `Authorization: Bearer <token>` (no Swagger, use o botão Authorize).
 
     Depois de 5 senhas erradas seguidas, o login daquele e-mail trava por 15 minutos: até lá,
-    até a senha certa recebe o mesmo 401 de senha errada. Vale também para e-mails sem conta."""
+    até a senha certa recebe o mesmo 401 de senha errada. Vale também para e-mails sem conta.
+
+    Um IP com 20 senhas erradas em 15 minutos, somando todos os e-mails, fica 15 minutos sem
+    poder tentar (429). Esse limite é do IP e não diz nada sobre a conta."""
+    agora = datetime.now()
+    ip = request.client.host if request.client else "desconhecido"
+    por_ip = _confere_ip(db, ip, agora)
+
     email = form.username.strip().lower()
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
     # A senha é sempre conferida, antes de tudo: sem conta, contra um hash falso. Assim toda
     # resposta leva o mesmo tempo, com ou sem conta, travada ou não.
     senha_certa = verificar_senha(form.password, usuario.senha_hash if usuario else hash_falso())
 
-    agora = datetime.now()
     tentativa = db.get(models.TentativaLogin, email)
     if tentativa and tentativa.travado_ate:
         if tentativa.travado_ate > agora:
+            _conta_falha_do_ip(por_ip, agora)  # tentar um e-mail travado também conta para o IP
+            db.commit()
             _recusa_travado()
         tentativa.falhas, tentativa.travado_ate = 0, None  # a trava venceu: começa a contar de novo
 
     if usuario is None or not senha_certa:
+        _conta_falha_do_ip(por_ip, agora)
         if tentativa is None:
             tentativa = models.TentativaLogin(email=email, falhas=0)
             db.add(tentativa)
@@ -78,14 +87,40 @@ def login(form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=SENHA_ERRADA)
 
     if tentativa:
-        db.delete(tentativa)  # login certo zera a contagem
-        db.commit()
+        db.delete(tentativa)  # login certo zera a contagem do e-mail
+    db.commit()
     if not usuario.ativo:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Esta conta está bloqueada")
     return schemas.Token(access_token=criar_token(usuario.id))
 
 
 SENHA_ERRADA = "E-mail ou senha incorretos"
+
+
+def _confere_ip(db: Session, ip: str, agora: datetime) -> models.TentativaIp:
+    """Recusa na hora o IP travado, antes de conferir a senha. Devolve o contador do IP,
+    com a janela de 15 minutos já renovada se a anterior acabou."""
+    por_ip = db.get(models.TentativaIp, ip)
+    if por_ip is None:
+        por_ip = models.TentativaIp(ip=ip, falhas=0, janela_inicio=agora)
+        db.add(por_ip)
+    if por_ip.travado_ate and por_ip.travado_ate > agora:
+        segundos = int((por_ip.travado_ate - agora).total_seconds()) + 1
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitas tentativas de login deste endereço. Tente de novo mais tarde.",
+            headers={"Retry-After": str(segundos)},
+        )
+    if por_ip.janela_inicio <= agora - timedelta(minutes=config.LOGIN_IP_JANELA_MINUTOS):
+        por_ip.falhas, por_ip.janela_inicio, por_ip.travado_ate = 0, agora, None
+    return por_ip
+
+
+def _conta_falha_do_ip(por_ip: models.TentativaIp, agora: datetime) -> None:
+    """Um login certo não zera o IP: senão bastaria entrar na própria conta para continuar."""
+    por_ip.falhas += 1
+    if por_ip.falhas >= config.LOGIN_IP_MAX_FALHAS:
+        por_ip.travado_ate = agora + timedelta(minutes=config.LOGIN_IP_TRAVA_MINUTOS)
 
 
 def _recusa_travado() -> None:

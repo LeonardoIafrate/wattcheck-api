@@ -83,6 +83,7 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. Cada ex
 - O sistema não deixa bloquear nem excluir o último administrador ativo.
 - Depois de **5 senhas erradas seguidas**, o login daquele e-mail trava por **15 minutos**. Enquanto isso, até a senha certa recebe o mesmo **401** de senha errada. Um login certo zera a contagem, e o admin destrava na hora ao desbloquear a conta. Os limites ficam no `.env` (`LOGIN_MAX_TENTATIVAS` e `LOGIN_TRAVA_MINUTOS`).
 - O login não revela quem tem conta: e-mails sem conta também são contados e travados (tabela `tentativa_login`), a resposta é sempre a mesma e a senha é conferida contra um hash falso, para o tempo de resposta também ser igual.
+- **Limite por IP:** **20 senhas erradas em 15 minutos** vindas do mesmo IP, somando todos os e-mails, deixam esse IP **15 minutos** sem tentar login, com **429** e o cabeçalho `Retry-After`. Isso pega quem testa uma senha comum em muitas contas, o que a trava por e-mail não vê. O 429 não revela nada sobre a conta, porque vale para qualquer e-mail. Um login certo não zera o contador do IP. Os limites ficam no `.env` (`LOGIN_IP_MAX_FALHAS`, `LOGIN_IP_JANELA_MINUTOS` e `LOGIN_IP_TRAVA_MINUTOS`).
 - **Esqueci minha senha:** `POST /auth/esqueci-senha` responde sempre a mesma mensagem, com ou sem conta. Se a conta existe e está ativa, gera um link para o front (`FRONT_URL/redefinir-senha?codigo=...`) que vale **30 minutos** e **uma vez só**. Pedir de novo invalida o link anterior. O banco guarda só o SHA-256 do código (tabela `redefinicao_senha`). Ainda não há envio de e-mail: o link aparece no terminal da API. Trocar a senha pelo link também destrava o login daquele e-mail.
 
 ## Endpoints
@@ -192,7 +193,7 @@ As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e 
 
 ## Banco de dados
 
-Sete tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite`, `eletrodomestico`, `tentativa_login` (senhas erradas seguidas por e-mail) e `redefinicao_senha` (links de esqueci minha senha). Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
+Oito tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite`, `eletrodomestico`, `tentativa_login` (senhas erradas seguidas por e-mail), `tentativa_ip` (senhas erradas por IP) e `redefinicao_senha` (links de esqueci minha senha). Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
 
 Quem já tinha um `energia.db` de uma versão anterior pode acrescentar as colunas novas sem perder os dados com `python -m scripts.atualizar_banco`.
 
