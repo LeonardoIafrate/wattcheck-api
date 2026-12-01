@@ -289,6 +289,35 @@ fieldset:disabled {
   font-size: 14px;
   pointer-events: none;
 }
+.with-eye {
+  position: relative;
+}
+.with-eye input {
+  padding-right: 48px;
+}
+.eye {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.eye:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+.eye:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .check {
   display: flex;
   gap: 10px;

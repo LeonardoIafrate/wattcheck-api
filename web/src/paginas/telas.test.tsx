@@ -97,6 +97,16 @@ describe('login', () => {
     expect(token.ler()).toBeNull()
   })
 
+  it('o olho mostra e esconde a senha', async () => {
+    abrir('/entrar')
+    const senha = screen.getByLabelText('Senha')
+    expect(senha).toHaveAttribute('type', 'password')
+    await userEvent.click(screen.getByRole('button', { name: 'Mostrar senha' }))
+    expect(senha).toHaveAttribute('type', 'text')
+    await userEvent.click(screen.getByRole('button', { name: 'Esconder senha' }))
+    expect(senha).toHaveAttribute('type', 'password')
+  })
+
   it('quem não está logado vai para o login', async () => {
     abrir('/casas/1')
     expect(await screen.findByRole('heading', { name: /Entre para ver/ })).toBeInTheDocument()
