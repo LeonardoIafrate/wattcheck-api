@@ -1,5 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Response, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -40,11 +40,25 @@ def criar_admin(
     return conta
 
 
-@router.get("/contas", response_model=list[schemas.ContaResumo], summary="Lista as contas")
-def listar_contas(_: models.Usuario = Depends(admin_atual), db: Session = Depends(get_db)):
+@router.get("/contas", response_model=schemas.ContasPagina, summary="Lista as contas, com busca e páginas")
+def listar_contas(
+    busca: str | None = Query(None, max_length=120, description="Parte do nome ou do e-mail"),
+    limit: int = Query(20, ge=1, le=100, description="Contas por página"),
+    offset: int = Query(0, ge=0, description="Quantas contas pular (página 2 com limit=20: offset=20)"),
+    _: models.Usuario = Depends(admin_atual),
+    db: Session = Depends(get_db),
+):
     """Mostra só nome, e-mail, papel e se a conta está ativa. O admin não vê
     CPF, data de nascimento nem as residências e aparelhos de ninguém."""
-    return db.scalars(select(models.Usuario).order_by(models.Usuario.id)).all()
+    filtro = select(models.Usuario)
+    if busca and busca.strip():
+        termo = f"%{busca.strip().lower()}%"
+        filtro = filtro.where(
+            or_(func.lower(models.Usuario.nome).like(termo), func.lower(models.Usuario.email).like(termo))
+        )
+    total = db.scalar(select(func.count()).select_from(filtro.subquery()))
+    contas = db.scalars(filtro.order_by(models.Usuario.id).limit(limit).offset(offset)).all()
+    return schemas.ContasPagina(total=total, limit=limit, offset=offset, contas=contas)
 
 
 @router.patch(

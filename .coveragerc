@@ -1,0 +1,8 @@
+# Cobertura dos testes: python -m pytest --cov
+# Mede só a API (app/). Os scripts de terminal ficam de fora.
+[run]
+source = app
+
+[report]
+show_missing = true
+skip_covered = true

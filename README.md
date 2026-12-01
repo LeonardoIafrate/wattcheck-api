@@ -14,7 +14,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **pytest** com 105 testes (cálculos, validações, login e trava de senha, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
+- **pytest** com 108 testes e 98% de cobertura (cálculos, validações, login e trava de senha, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 
@@ -54,7 +54,7 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada push, o GitHub Actions roda o ruff e o pytest no Python 3.11 e no 3.13 (`.github/workflows/testes.yml`).
+Os testes usam um banco SQLite em memória e não tocam no `energia.db`. Cada execução mostra a cobertura da API (`app/`), hoje em **98%**, e falha se ela cair abaixo de 95%. Para ver linha a linha o que falta testar, rode `pytest --cov-report=html` e abra `htmlcov/index.html`. A cada push, o GitHub Actions roda o ruff e o pytest no Python 3.11 e no 3.13 (`.github/workflows/testes.yml`).
 
 ## Quem pode fazer o quê
 
@@ -105,7 +105,7 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. A cada 
 | GET | `/tarifas?uf=SP` | Distribuidoras do estado e a tarifa de cada uma (sem login) |
 | GET | `/calculos/potencia?consumo_kwh_mes=&horas_por_dia=` | Estima a potência a partir do consumo da etiqueta |
 | POST | `/admin/admins` | Cria um administrador (só admin) |
-| GET | `/admin/contas` | Lista as contas (só admin) |
+| GET | `/admin/contas?busca=&limit=20&offset=0` | Lista as contas em páginas, com busca por nome ou e-mail (só admin) |
 | PATCH / DELETE | `/admin/contas/{id}` | Bloqueia, desbloqueia ou exclui uma conta (só admin) |
 
 ### Convite para a família

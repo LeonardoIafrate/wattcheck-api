@@ -152,6 +152,13 @@ class ContaResumo(BaseModel):
     ativo: bool
 
 
+class ContasPagina(BaseModel):
+    total: int = Field(description="Quantas contas batem com a busca, somando todas as páginas")
+    limit: int
+    offset: int
+    contas: list[ContaResumo]
+
+
 class ContaStatus(BaseModel):
     ativo: bool
 

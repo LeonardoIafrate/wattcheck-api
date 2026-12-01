@@ -1,3 +1,6 @@
+from datetime import date
+
+from app import models
 from tests.conftest import JOAO, MARIA
 
 
@@ -22,7 +25,7 @@ def test_admin_ve_so_o_resumo_das_contas(api):
     joao = api.conta(JOAO)
     casa = api.casa(joao)
 
-    contas = api.get("/admin/contas", admin).json()
+    contas = api.get("/admin/contas", admin).json()["contas"]
     assert set(contas[0]) == {"id", "nome", "email", "papel", "ativo"}
 
     # E não entra na casa de ninguém.
@@ -48,7 +51,9 @@ def test_admin_bloqueia_e_desbloqueia_conta(api):
 def test_admin_exclui_conta(api):
     admin = api.criar_admin_direto()
     api.registrar(JOAO)
-    joao_id = [c for c in api.get("/admin/contas", admin).json() if c["email"] == JOAO["email"]][0]["id"]
+    joao_id = [c for c in api.get("/admin/contas", admin).json()["contas"] if c["email"] == JOAO["email"]][0][
+        "id"
+    ]
     assert api.delete(f"/admin/contas/{joao_id}", admin).status_code == 204
     assert api.delete(f"/admin/contas/{joao_id}", admin).status_code == 404
 
@@ -71,3 +76,54 @@ def test_admin_exclui_dono_e_a_casa_passa_para_a_familia(api):
 
     assert api.delete(f"/admin/contas/{joao_id}", admin).status_code == 204
     assert api.get(f"/residencias/{casa['id']}", maria).json()["sou_dono"] is True
+
+
+# ---------- busca e páginas ----------
+
+
+def _contas_de_teste(api, nomes):
+    """Cria contas direto no banco (sem passar pela validação de CPF do registro)."""
+    with api.sessao() as db:
+        for n, nome in enumerate(nomes):
+            db.add(
+                models.Usuario(
+                    cpf=f"{n:011d}",
+                    email=f"{nome.split()[0].lower()}{n}@email.com",
+                    nome=nome,
+                    data_nascimento=date(1990, 1, 1),
+                    senha_hash="x",
+                )
+            )
+        db.commit()
+
+
+def test_lista_em_paginas_com_o_total(api):
+    admin = api.criar_admin_direto()
+    _contas_de_teste(api, [f"Pessoa {n}" for n in range(24)])  # 25 contas com o admin
+
+    primeira = api.get("/admin/contas", admin, params={"limit": 10}).json()
+    assert (primeira["total"], primeira["limit"], primeira["offset"]) == (25, 10, 0)
+    assert len(primeira["contas"]) == 10
+
+    ultima = api.get("/admin/contas", admin, params={"limit": 10, "offset": 20}).json()
+    assert len(ultima["contas"]) == 5
+    ids = [c["id"] for c in primeira["contas"] + ultima["contas"]]
+    assert ids == sorted(ids) and len(set(ids)) == 15
+
+
+def test_busca_por_parte_do_nome_ou_do_email_sem_ligar_para_maiusculas(api):
+    admin = api.criar_admin_direto()
+    _contas_de_teste(api, ["Carla Souza", "Carlos Lima", "Bruna Costa"])
+
+    por_nome = api.get("/admin/contas", admin, params={"busca": "CARL"}).json()
+    assert por_nome["total"] == 2
+    assert {c["nome"] for c in por_nome["contas"]} == {"Carla Souza", "Carlos Lima"}
+
+    por_email = api.get("/admin/contas", admin, params={"busca": "bruna2@"}).json()
+    assert [c["nome"] for c in por_email["contas"]] == ["Bruna Costa"]
+
+
+def test_limites_da_pagina_sao_validados(api):
+    admin = api.criar_admin_direto()
+    for params in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+        assert api.get("/admin/contas", admin, params=params).status_code == 422

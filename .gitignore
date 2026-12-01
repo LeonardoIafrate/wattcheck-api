@@ -8,3 +8,7 @@ venv/
 
 # configurações locais do VS Code
 .vscode/
+
+# relatório de cobertura dos testes
+.coverage
+htmlcov/
