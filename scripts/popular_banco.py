@@ -69,6 +69,10 @@ def main() -> None:
             models.Convite(convidado_id=maria.id, status=models.CONVITE_ACEITO),
             models.Convite(convidado_id=pedro.id, status=models.CONVITE_PENDENTE),
         ]
+        casa.contas_luz = [
+            models.ContaLuz(mes="2026-10", kwh=412, valor_reais=389.40),
+            models.ContaLuz(mes="2026-11", kwh=398, valor_reais=371.20),
+        ]
         db.add(casa)
         db.commit()
         print("Dados de exemplo criados.")

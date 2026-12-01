@@ -79,6 +79,9 @@ class Residencia(Base):
     convites: Mapped[list["Convite"]] = relationship(
         back_populates="residencia", cascade="all, delete-orphan", passive_deletes=True
     )
+    contas_luz: Mapped[list["ContaLuz"]] = relationship(
+        back_populates="residencia", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class Membro(Base):
@@ -165,12 +168,13 @@ class RedefinicaoSenha(Base):
     consegue usar o link. Vale 30 minutos e uma vez só."""
 
     __tablename__ = "redefinicao_senha"
+    __table_args__ = (UniqueConstraint("codigo_hash", name="uq_redefinicao_codigo"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     usuario_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("usuario.id", ondelete="CASCADE", name="fk_redefinicao_usuario"), index=True
     )
-    codigo_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    codigo_hash: Mapped[str] = mapped_column(String(64))
     expira_em: Mapped[datetime] = mapped_column(DateTime)
     usado_em: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
@@ -187,3 +191,25 @@ class TentativaIp(Base):
     falhas: Mapped[int] = mapped_column(Integer, default=0)
     janela_inicio: Mapped[datetime] = mapped_column(DateTime)
     travado_ate: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ContaLuz(Base):
+    """O kWh e o valor que vieram na conta de luz de um mês, para comparar com a estimativa
+    dos aparelhos cadastrados."""
+
+    __tablename__ = "conta_luz"
+    __table_args__ = (
+        UniqueConstraint("residencia_id", "mes", name="uq_conta_luz_residencia_mes"),
+        CheckConstraint("kwh > 0", name="ck_conta_luz_kwh"),
+        CheckConstraint("valor_reais IS NULL OR valor_reais >= 0", name="ck_conta_luz_valor"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    residencia_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("residencia.id", ondelete="CASCADE", name="fk_conta_luz_residencia"), index=True
+    )
+    mes: Mapped[str] = mapped_column(String(7))  # AAAA-MM
+    kwh: Mapped[float] = mapped_column(Float)
+    valor_reais: Mapped[float | None] = mapped_column(Float, nullable=True)
+
+    residencia: Mapped[Residencia] = relationship(back_populates="contas_luz")

@@ -14,7 +14,7 @@ Cada pessoa cria sua conta e entra com e-mail e senha. Ela cadastra a residênci
 - **SQLAlchemy 2** com **SQLite**
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
-- **pytest** com 108 testes e 98% de cobertura (cálculos, validações, login e trava de senha, permissões, família, convites, busca e ordenação) e **ruff**, rodando no **GitHub Actions**
+- **pytest** com 135 testes e 98% de cobertura (cálculos, validações, login, trava de senha por e-mail e por IP, redefinição de senha, permissões, família, convites, busca, ordenação e conta de luz) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 
@@ -109,6 +109,8 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. Cada ex
 | GET / PATCH / DELETE | `/eletrodomesticos/{id}` | Busca, altera ou exclui um aparelho |
 | GET | `/eletrodomesticos/{id}/consumo?horas=&minutos=&dias=&tarifa=&bandeira=` | Consumo e custo de um aparelho |
 | GET | `/residencias/{id}/consumo?dias=30&tarifa=&bandeira=&busca=&ordem=&direcao=` | Consumo e custo total da casa, por aparelho, com busca e ordenação |
+| GET / POST | `/residencias/{id}/contas-de-luz` | Lista as contas de luz da casa, comparadas com a estimativa, ou registra a de um mês |
+| PATCH / DELETE | `/residencias/{id}/contas-de-luz/{mes}` | Corrige ou exclui a conta de um mês (`AAAA-MM`) |
 | GET | `/tarifas?uf=SP` | Distribuidoras do estado e a tarifa de cada uma (sem login) |
 | GET | `/calculos/potencia?consumo_kwh_mes=&horas_por_dia=` | Estima a potência a partir do consumo da etiqueta |
 | POST | `/admin/admins` | Cria um administrador (só admin) |
@@ -144,6 +146,27 @@ Os testes usam um banco SQLite em memória e não tocam no `energia.db`. Cada ex
 ```
 
 Aparelhos sem `horas_uso_dia` ficam fora do total e aparecem em `sem_horas_de_uso`, para o usuário saber que a conta está incompleta.
+
+### Conta de luz × estimativa
+
+Qualquer membro da família registra o kWh (e, se quiser, o valor) que veio na conta de luz de cada mês, um registro por mês. A API compara com o que os aparelhos cadastrados somam naquele mês, usando o número de dias dele. `GET /residencias/1/contas-de-luz` (com os dados de exemplo):
+
+```json
+[
+  {
+    "mes": "2026-11",
+    "dias": 30,
+    "kwh": 398.0,
+    "valor_reais": 371.2,
+    "tarifa_paga_kwh": 0.9327,
+    "estimado_kwh": 344.1,
+    "diferenca_kwh": 53.9,
+    "diferenca_pct": 13.5
+  }
+]
+```
+
+Uma diferença positiva grande quer dizer que falta aparelho na lista ou que as horas de uso estão abaixo do real. `tarifa_paga_kwh` é quanto cada kWh saiu de verdade, já com impostos e bandeira. A estimativa usa os aparelhos cadastrados hoje, então mudar a lista muda a comparação dos meses antigos.
 
 ### Busca e ordem dos aparelhos
 
@@ -193,7 +216,7 @@ As regras ficam em `app/calculos.py`, em funções sem dependência de banco, e 
 
 ## Banco de dados
 
-Oito tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite`, `eletrodomestico`, `tentativa_login` (senhas erradas seguidas por e-mail), `tentativa_ip` (senhas erradas por IP) e `redefinicao_senha` (links de esqueci minha senha). Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos e os convites dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
+Nove tabelas: `usuario`, `residencia`, `membro` (quem tem acesso a cada casa), `convite`, `eletrodomestico`, `conta_luz` (a conta de luz de cada mês), `tentativa_login` (senhas erradas seguidas por e-mail), `tentativa_ip` (senhas erradas por IP) e `redefinicao_senha` (links de esqueci minha senha). Todas as chaves estrangeiras usam `ON DELETE CASCADE`: excluir uma casa apaga os aparelhos, os vínculos, os convites e as contas de luz dela. O DDL completo está em [`docs/modelo.sql`](docs/modelo.sql).
 
 Quem já tinha um `energia.db` de uma versão anterior pode acrescentar as colunas novas sem perder os dados com `python -m scripts.atualizar_banco`.
 
@@ -214,7 +237,7 @@ app/
   calculos.py        regras de consumo e custo
   tarifas.py         tarifa de cada casa pelo estado e pela distribuidora
   dados/tarifas.json tarifas das distribuidoras (ANEEL)
-  routers/           login, conta, residências, família, aparelhos da casa, consumo, tarifas e administração
+  routers/           login, conta, residências, família, aparelhos da casa, consumo, contas de luz, tarifas e administração
 scripts/             dados de exemplo, primeiro admin, DDL, tarifas da ANEEL e atualização do banco
 tests/               testes com pytest
 ```

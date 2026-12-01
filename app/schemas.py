@@ -361,3 +361,42 @@ class PotenciaEstimada(BaseModel):
     horas_por_dia: float
     dias: int
     potencia_w: float
+
+
+# ---------- Conta de luz ----------
+
+MES = r"^\d{4}-(0[1-9]|1[0-2])$"
+
+
+def _mes_passado(valor: str) -> str:
+    if valor > date.today().strftime("%Y-%m"):
+        raise ValueError("O mês não pode estar no futuro")
+    return valor
+
+
+class ContaLuzCriar(BaseModel):
+    mes: str = Field(pattern=MES, examples=["2026-11"], description="AAAA-MM")
+    kwh: float = Field(gt=0, le=100_000, examples=[245], description="O consumo que veio na conta")
+    valor_reais: float | None = Field(default=None, ge=0, le=1_000_000, examples=[210.5])
+
+    _v_mes = field_validator("mes")(_mes_passado)
+
+
+class ContaLuzAlterar(BaseModel):
+    kwh: float | None = Field(default=None, gt=0, le=100_000)
+    valor_reais: float | None = Field(default=None, ge=0, le=1_000_000)
+
+
+class ContaLuzSaida(BaseModel):
+    mes: str
+    dias: int = Field(description="Dias do mês, usados na estimativa")
+    kwh: float = Field(description="O consumo que veio na conta")
+    valor_reais: float | None
+    tarifa_paga_kwh: float | None = Field(
+        description="valor_reais / kwh: quanto saiu cada kWh, com impostos e bandeira"
+    )
+    estimado_kwh: float = Field(description="O que os aparelhos cadastrados hoje somam no mês")
+    diferenca_kwh: float = Field(
+        description="kwh - estimado_kwh. Positiva: aparelhos faltando ou horas de uso subestimadas"
+    )
+    diferenca_pct: float = Field(description="A diferença em % do kWh da conta")

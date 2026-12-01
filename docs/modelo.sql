@@ -1,5 +1,13 @@
 -- Modelo do banco (SQLite). Gerado por scripts/gerar_ddl.py
 
+CREATE TABLE tentativa_ip (
+	ip VARCHAR(45) NOT NULL, 
+	falhas INTEGER NOT NULL, 
+	janela_inicio DATETIME NOT NULL, 
+	travado_ate DATETIME, 
+	PRIMARY KEY (ip)
+);
+
 CREATE TABLE tentativa_login (
 	email VARCHAR(120) NOT NULL, 
 	falhas INTEGER NOT NULL, 
@@ -22,6 +30,19 @@ CREATE TABLE usuario (
 	CONSTRAINT ck_usuario_papel CHECK (papel IN ('cliente', 'admin'))
 );
 
+CREATE TABLE redefinicao_senha (
+	id INTEGER NOT NULL, 
+	usuario_id INTEGER NOT NULL, 
+	codigo_hash VARCHAR(64) NOT NULL, 
+	expira_em DATETIME NOT NULL, 
+	usado_em DATETIME, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_redefinicao_codigo UNIQUE (codigo_hash), 
+	CONSTRAINT fk_redefinicao_usuario FOREIGN KEY(usuario_id) REFERENCES usuario (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_redefinicao_senha_usuario_id ON redefinicao_senha (usuario_id);
+
 CREATE TABLE residencia (
 	id INTEGER NOT NULL, 
 	nome VARCHAR(60) NOT NULL, 
@@ -34,6 +55,21 @@ CREATE TABLE residencia (
 );
 
 CREATE INDEX ix_residencia_dono_id ON residencia (dono_id);
+
+CREATE TABLE conta_luz (
+	id INTEGER NOT NULL, 
+	residencia_id INTEGER NOT NULL, 
+	mes VARCHAR(7) NOT NULL, 
+	kwh FLOAT NOT NULL, 
+	valor_reais FLOAT, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_conta_luz_residencia_mes UNIQUE (residencia_id, mes), 
+	CONSTRAINT ck_conta_luz_kwh CHECK (kwh > 0), 
+	CONSTRAINT ck_conta_luz_valor CHECK (valor_reais IS NULL OR valor_reais >= 0), 
+	CONSTRAINT fk_conta_luz_residencia FOREIGN KEY(residencia_id) REFERENCES residencia (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_conta_luz_residencia_id ON conta_luz (residencia_id);
 
 CREATE TABLE convite (
 	id INTEGER NOT NULL, 

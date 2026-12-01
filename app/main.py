@@ -12,6 +12,7 @@ from app.routers import (
     aparelhos_da_casa,
     autenticacao,
     calculadora,
+    contas_de_luz,
     convites,
     eletrodomesticos,
     familia,
@@ -61,6 +62,7 @@ app.include_router(usuarios.router)
 app.include_router(residencias.router)
 app.include_router(familia.router)
 app.include_router(aparelhos_da_casa.router)
+app.include_router(contas_de_luz.router)
 app.include_router(convites.router)
 app.include_router(eletrodomesticos.router)
 app.include_router(calculadora.router)
