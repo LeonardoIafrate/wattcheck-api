@@ -40,6 +40,7 @@ export function CasaForm({ inicial, salvar, ocupado, erro, aoEnviar, aoCancelar 
       <div className="field--full">
         <Campo
           rotulo="Nome da casa"
+          maxLength={60}
           placeholder="Casa da família Silva"
           value={dados.nome}
           onChange={(e) => setDados({ ...dados, nome: e.target.value })}
@@ -49,6 +50,7 @@ export function CasaForm({ inicial, salvar, ocupado, erro, aoEnviar, aoCancelar 
       <div className="field--full">
         <Campo
           rotulo="Endereço"
+          maxLength={150}
           placeholder="Rua, número e bairro"
           value={dados.endereco}
           onChange={(e) => setDados({ ...dados, endereco: e.target.value })}

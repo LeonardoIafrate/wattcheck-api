@@ -33,9 +33,12 @@ def _nome_pessoa(valor: str | None) -> str | None:
 def _nome_aparelho(valor: str | None) -> str | None:
     if valor is None:
         return None
+    valor = " ".join(valor.split())
+    if len(valor) > validacao.NOME_MAX:
+        raise ValueError(f"Use no máximo {validacao.NOME_MAX} caracteres (você usou {len(valor)})")
     if not validacao.nome_aparelho_valido(valor):
         raise ValueError("Use letras, números, espaços ou - . / +")
-    return " ".join(valor.split())
+    return valor
 
 
 def _email(valor: str | None) -> str | None:

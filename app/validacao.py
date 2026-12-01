@@ -33,8 +33,11 @@ def nome_pessoa_valido(nome: str) -> bool:
     return 2 <= len(nome.strip()) <= 100 and bool(_NOME_PESSOA.match(nome.strip()))
 
 
+NOME_MAX = 60  # nomes, marcas e modelos de aparelho e nome da casa
+
+
 def nome_aparelho_valido(nome: str) -> bool:
-    return 1 <= len(nome.strip()) <= 60 and bool(_NOME_APARELHO.match(nome.strip()))
+    return 1 <= len(nome.strip()) <= NOME_MAX and bool(_NOME_APARELHO.match(nome.strip()))
 
 
 def email_valido(email: str) -> bool:

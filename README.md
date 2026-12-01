@@ -19,7 +19,7 @@ O projeto tem duas partes: a **API** em FastAPI (esta pasta) e o **front** em Re
 - **JWT** (PyJWT) para o login e **bcrypt** para as senhas
 - **Pydantic** para validar as entradas (CPF com dígito verificador, e-mail, senha forte, data de nascimento)
 - **React 19**, **TypeScript**, **Vite**, **React Router** e **TanStack Query** no front, com **Vitest** e **Testing Library**
-- **pytest** com 135 testes e 98% de cobertura (cálculos, validações, login, trava de senha por e-mail e por IP, redefinição de senha, permissões, família, convites, busca, ordenação e conta de luz) e **ruff**, rodando no **GitHub Actions**
+- **pytest** com 136 testes e 98% de cobertura (cálculos, validações, login, trava de senha por e-mail e por IP, redefinição de senha, permissões, família, convites, busca, ordenação e conta de luz) e **ruff**, rodando no **GitHub Actions**
 
 ## Como rodar
 

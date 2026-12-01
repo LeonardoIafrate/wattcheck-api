@@ -256,3 +256,12 @@ def test_bandeira_invalida_retorna_422(api):
     joao, casa = _casa(api)
     url = f"/residencias/{casa['id']}/consumo"
     assert api.get(url, joao, params={"bandeira": "roxa"}).status_code == 422
+
+
+def test_nome_longo_demais_diz_o_limite(api):
+    joao = api.conta(JOAO)
+    casa = api.casa(joao)
+    url = f"/residencias/{casa['id']}/eletrodomesticos"
+    resposta = api.post(url, joao, json={**CHUVEIRO, "modelo": "X" * 61})
+    assert resposta.status_code == 422
+    assert "no máximo 60 caracteres (você usou 61)" in resposta.json()["detail"][0]["msg"]

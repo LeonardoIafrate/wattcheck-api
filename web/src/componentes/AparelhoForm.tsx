@@ -53,15 +53,24 @@ export function AparelhoForm({ inicial, salvar, ocupado, erro, aoEnviar, extra }
         <Campo
           rotulo="Nome"
           placeholder="Chuveiro elétrico"
+          maxLength={60}
           value={dados.nome}
           onChange={mudar('nome')}
           erro={erros.nome}
         />
       </div>
-      <Campo rotulo="Marca" placeholder="Lorenzetti" value={dados.marca} onChange={mudar('marca')} erro={erros.marca} />
+      <Campo
+        rotulo="Marca"
+        placeholder="Lorenzetti"
+        maxLength={60}
+        value={dados.marca}
+        onChange={mudar('marca')}
+        erro={erros.marca}
+      />
       <Campo
         rotulo="Modelo"
         placeholder="Acqua Ultra"
+        maxLength={60}
         value={dados.modelo}
         onChange={mudar('modelo')}
         erro={erros.modelo}
