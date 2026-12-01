@@ -135,6 +135,7 @@ def salvar(dados: dict) -> None:
         f'  "distribuidoras": [\n    {linhas}\n  ]\n'
         "}\n",
         encoding="utf-8",
+        newline="\n",  # o mesmo fim de linha no Windows e no Linux
     )
 
 
