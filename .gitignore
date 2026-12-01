@@ -12,3 +12,5 @@ venv/
 # relatório de cobertura dos testes
 .coverage
 htmlcov/
+# saída do graphify (análise do código)
+graphify-out/
