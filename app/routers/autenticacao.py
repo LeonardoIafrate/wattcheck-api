@@ -1,12 +1,12 @@
 import logging
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import config, models, schemas
+from app import config, envio_email, models, schemas
 from app.database import get_db
 from app.routers.comum import salvar
 from app.seguranca import criar_token, hash_codigo, hash_falso, hash_senha, novo_codigo, verificar_senha
@@ -139,12 +139,12 @@ LINK_INVALIDO = "Este link é inválido, já foi usado ou venceu. Peça outro em
     status_code=status.HTTP_202_ACCEPTED,
     summary="Pede um link para redefinir a senha",
 )
-def esqueci_senha(dados: schemas.EsqueciSenha, db: Session = Depends(get_db)):
+def esqueci_senha(dados: schemas.EsqueciSenha, tarefas: BackgroundTasks, db: Session = Depends(get_db)):
     """A resposta é sempre a mesma, com ou sem conta, para não revelar quem tem conta.
 
     Quando a conta existe e está ativa, gera um link que vale 30 minutos e uma vez só, e os
-    links pedidos antes deixam de valer. Ainda não há envio de e-mail: o link aparece no
-    terminal da API."""
+    links pedidos antes deixam de valer. O link vai por e-mail (Resend) depois da resposta, para
+    o tempo de resposta não mostrar se a conta existe. Sem RESEND_API_KEY, aparece no log da API."""
     email = dados.email.strip().lower()
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
     if usuario and usuario.ativo:
@@ -164,13 +164,29 @@ def esqueci_senha(dados: schemas.EsqueciSenha, db: Session = Depends(get_db)):
             )
         )
         db.commit()
-        enviar_link(usuario.email, f"{config.FRONT_URL}/redefinir-senha?codigo={codigo}")
+        tarefas.add_task(enviar_link, usuario.email, f"{config.FRONT_URL}/redefinir-senha?codigo={codigo}")
     return schemas.Mensagem(mensagem=PEDIDO_RECEBIDO)
 
 
 def enviar_link(email: str, link: str) -> None:
-    """Por enquanto só escreve no terminal. Quando houver um serviço de e-mail, é aqui."""
-    log.info("Link para redefinir a senha de %s: %s", email, link)
+    """Manda o link por e-mail. Sem serviço de e-mail configurado, escreve o link no log."""
+    if not envio_email.configurado():
+        log.info("Link para redefinir a senha de %s: %s", email, link)
+        return
+    minutos = config.REDEFINICAO_MINUTOS
+    texto = (
+        "Recebemos um pedido para redefinir a senha da sua conta no WattCheck.\n\n"
+        f"Para criar uma senha nova, abra este link (vale {minutos} minutos e uma vez só):\n{link}\n\n"
+        "Se não foi você, ignore este e-mail: a sua senha continua a mesma."
+    )
+    html = (
+        "<p>Recebemos um pedido para redefinir a senha da sua conta no WattCheck.</p>"
+        f'<p><a href="{link}">Criar uma senha nova</a></p>'
+        f"<p>O link vale {minutos} minutos e uma vez só. Se não foi você, ignore este e-mail: "
+        "a sua senha continua a mesma.</p>"
+    )
+    if envio_email.enviar(email, "Redefinir a sua senha do WattCheck", texto, html):
+        log.info("Link para redefinir a senha enviado para %s", email)
 
 
 @router.post(
