@@ -22,9 +22,11 @@ services:
       # Endereço público do site, usado no link de "esqueci minha senha".
       - key: FRONT_URL
         value: https://wattcheck-iav6.onrender.com
-      # E-mail do "esqueci minha senha" pela Resend. A chave fica só no painel da Render
-      # (Environment), nunca no repositório. Sem ela, o link aparece só nos Logs.
+      # E-mail do "esqueci minha senha", pela Brevo ou pela Resend. As chaves e o remetente ficam
+      # só no painel da Render (Environment), nunca no repositório. Sem chave, o link vai para os Logs.
+      - key: BREVO_API_KEY
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: EMAIL_REMETENTE
-        value: WattCheck <onboarding@resend.dev>
+        sync: false

@@ -143,8 +143,8 @@ def esqueci_senha(dados: schemas.EsqueciSenha, tarefas: BackgroundTasks, db: Ses
     """A resposta é sempre a mesma, com ou sem conta, para não revelar quem tem conta.
 
     Quando a conta existe e está ativa, gera um link que vale 30 minutos e uma vez só, e os
-    links pedidos antes deixam de valer. O link vai por e-mail (Resend) depois da resposta, para
-    o tempo de resposta não mostrar se a conta existe. Sem RESEND_API_KEY, aparece no log da API."""
+    links pedidos antes deixam de valer. O link vai por e-mail (Brevo ou Resend) depois da resposta, para
+    o tempo de resposta não mostrar se a conta existe. Sem chave de e-mail, aparece no log da API."""
     email = dados.email.strip().lower()
     usuario = db.scalar(select(models.Usuario).where(models.Usuario.email == email))
     if usuario and usuario.ativo:

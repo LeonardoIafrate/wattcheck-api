@@ -60,9 +60,13 @@ LOGIN_TRAVA_MINUTOS = int(os.getenv("LOGIN_TRAVA_MINUTOS", "15"))
 FRONT_URL = os.getenv("FRONT_URL", "http://localhost:5173").rstrip("/")
 REDEFINICAO_MINUTOS = int(os.getenv("REDEFINICAO_MINUTOS", "30"))
 
-# E-mail pela Resend. Sem a chave, o link de redefinir senha só aparece no log da API.
-# O remetente onboarding@resend.dev é o de teste da Resend: só entrega no e-mail da sua conta
-# de lá. Para mandar para qualquer pessoa, verifique um domínio na Resend e use um endereço dele.
+# E-mail do "esqueci minha senha", pela Brevo (BREVO_API_KEY) ou pela Resend (RESEND_API_KEY).
+# Sem nenhuma chave, o link só aparece no log da API.
+# - Brevo: o remetente pode ser qualquer e-mail seu confirmado em Senders (um Gmail, por exemplo)
+#   e entrega para qualquer pessoa, sem domínio próprio. Grátis até 300 e-mails por dia.
+# - Resend: o remetente de teste onboarding@resend.dev só entrega no e-mail da sua conta de lá;
+#   para mandar para qualquer pessoa, é preciso verificar um domínio.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "WattCheck <onboarding@resend.dev>")
 

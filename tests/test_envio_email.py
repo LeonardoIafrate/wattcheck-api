@@ -25,6 +25,7 @@ class RespostaFalsa:
 @pytest.fixture()
 def resend(monkeypatch):
     """Liga o envio com uma chave falsa e guarda os pedidos que iriam para a Resend."""
+    monkeypatch.setattr(config, "BREVO_API_KEY", "")
     monkeypatch.setattr(config, "RESEND_API_KEY", "re_teste")
     pedidos = []
 
@@ -36,7 +37,24 @@ def resend(monkeypatch):
     return pedidos
 
 
+@pytest.fixture()
+def brevo(monkeypatch):
+    """Liga o envio pela Brevo com uma chave falsa e guarda os pedidos."""
+    monkeypatch.setattr(config, "BREVO_API_KEY", "xkeysib-teste")
+    monkeypatch.setattr(config, "RESEND_API_KEY", "re_teste")
+    monkeypatch.setattr(config, "EMAIL_REMETENTE", "WattCheck <eu@gmail.com>")
+    pedidos = []
+
+    def urlopen(pedido, timeout):
+        pedidos.append(pedido)
+        return RespostaFalsa()
+
+    monkeypatch.setattr(envio_email.urllib.request, "urlopen", urlopen)
+    return pedidos
+
+
 def test_sem_chave_o_link_vai_para_o_log(monkeypatch, caplog):
+    monkeypatch.setattr(config, "BREVO_API_KEY", "")
     monkeypatch.setattr(config, "RESEND_API_KEY", "")
     with caplog.at_level(logging.INFO, logger="uvicorn.error"):
         autenticacao.enviar_link("joao@email.com", LINK)
@@ -68,6 +86,19 @@ def test_pedido_pela_api_envia_o_email_so_para_quem_tem_conta(api, resend):
     assert json.loads(resend[0].data)["to"] == [JOAO["email"]]
 
 
+def test_com_chave_da_brevo_usa_a_brevo(brevo):
+    autenticacao.enviar_link("joao@email.com", LINK)
+
+    assert len(brevo) == 1
+    pedido = brevo[0]
+    assert pedido.full_url == envio_email.URL_BREVO
+    assert pedido.get_header("Api-key") == "xkeysib-teste"
+    corpo = json.loads(pedido.data)
+    assert corpo["sender"] == {"name": "WattCheck", "email": "eu@gmail.com"}
+    assert corpo["to"] == [{"email": "joao@email.com"}]
+    assert LINK in corpo["textContent"] and LINK in corpo["htmlContent"]
+
+
 @pytest.mark.parametrize(
     "erro",
     [
@@ -76,7 +107,7 @@ def test_pedido_pela_api_envia_o_email_so_para_quem_tem_conta(api, resend):
         TimeoutError("demorou"),
     ],
 )
-def test_falha_da_resend_so_vai_para_o_log(monkeypatch, caplog, erro):
+def test_falha_no_envio_so_vai_para_o_log(monkeypatch, caplog, erro):
     monkeypatch.setattr(config, "RESEND_API_KEY", "re_teste")
 
     def urlopen(pedido, timeout):
@@ -85,4 +116,4 @@ def test_falha_da_resend_so_vai_para_o_log(monkeypatch, caplog, erro):
     monkeypatch.setattr(envio_email.urllib.request, "urlopen", urlopen)
     with caplog.at_level(logging.WARNING, logger="uvicorn.error"):
         assert envio_email.enviar("joao@email.com", "assunto", "texto", "<p>html</p>") is False
-    assert "joao@email.com" in caplog.text or "Resend" in caplog.text
+    assert "serviço de e-mail" in caplog.text
