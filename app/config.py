@@ -60,15 +60,11 @@ LOGIN_TRAVA_MINUTOS = int(os.getenv("LOGIN_TRAVA_MINUTOS", "15"))
 FRONT_URL = os.getenv("FRONT_URL", "http://localhost:5173").rstrip("/")
 REDEFINICAO_MINUTOS = int(os.getenv("REDEFINICAO_MINUTOS", "30"))
 
-# E-mail do "esqueci minha senha", pela Brevo (BREVO_API_KEY) ou pela Resend (RESEND_API_KEY).
-# Sem nenhuma chave, o link só aparece no log da API.
-# - Brevo: o remetente pode ser qualquer e-mail seu confirmado em Senders (um Gmail, por exemplo)
-#   e entrega para qualquer pessoa, sem domínio próprio. Grátis até 300 e-mails por dia.
-# - Resend: o remetente de teste onboarding@resend.dev só entrega no e-mail da sua conta de lá;
-#   para mandar para qualquer pessoa, é preciso verificar um domínio.
+# E-mail do "esqueci minha senha" pela Brevo. Sem a chave, o link só aparece no log da API.
+# O remetente pode ser qualquer e-mail seu confirmado em Senders na Brevo (um Gmail, por exemplo),
+# e ela entrega para qualquer pessoa, sem domínio próprio. Grátis até 300 e-mails por dia.
 BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
-RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "WattCheck <onboarding@resend.dev>")
+EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "")
 
 # Limite por IP, somando todos os e-mails: LOGIN_IP_MAX_FALHAS senhas erradas em
 # LOGIN_IP_JANELA_MINUTOS deixam o IP LOGIN_IP_TRAVA_MINUTOS sem tentar login (429).
