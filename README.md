@@ -295,6 +295,20 @@ O `docker compose` já é o jeito de publicar: em qualquer servidor com Docker (
 
 A trava de login por IP usa o IP real de quem acessa: o nginx manda esse IP no `X-Forwarded-For` (sobrescrevendo o que vier do navegador) e o uvicorn só confia nesse cabeçalho vindo dos IPs em `FORWARDED_ALLOW_IPS`. No compose, a API não tem porta aberta para fora e só o nginx fala com ela. Se a API rodar sem Docker atrás de outro proxy, coloque o IP desse proxy em `FORWARDED_ALLOW_IPS`.
 
+### Demonstração grátis na Render
+
+O `render.yaml` publica uma demonstração no plano grátis da [Render](https://render.com): front e API num serviço só, no mesmo endereço (a API fica em `/api`, a documentação em `/api/docs`). A imagem é a de `deploy/render/`.
+
+1. Na Render, entre com o GitHub e clique em **New > Blueprint**.
+2. Escolha este repositório e confirme. A Render cria o serviço `wattcheck` e gera a `SECRET_KEY` sozinha.
+3. Quando terminar, abra o endereço do serviço (algo como `https://wattcheck.onrender.com`). Se for outro, troque `FRONT_URL` em **Environment**.
+
+Como funciona a demonstração:
+
+- O banco é SQLite dentro do container e começa com os dados de `scripts/popular_completo.py`. Cada reinício (deploy novo, ou o serviço acordando depois de 15 minutos parado) volta tudo ao original, então ninguém estraga a demonstração de vez.
+- A tela de login mostra a conta de `VITE_CONTA_DEMO` (formato `email:senha`) com um botão que preenche o formulário. Sem essa variável, o aviso não aparece.
+- No plano grátis o serviço dorme sem visitas e o primeiro acesso depois disso demora cerca de um minuto.
+
 ## Estrutura
 
 ```

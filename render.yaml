@@ -1,0 +1,25 @@
+# Demonstração na Render (plano grátis): front e API num serviço só, com dados fictícios.
+# Na Render: New > Blueprint, escolha este repositório e confirme. O passo a passo está no README.
+services:
+  - type: web
+    name: wattcheck
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/
+    autoDeploy: true
+    envVars:
+      - key: AMBIENTE
+        value: producao
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DADOS_INICIAIS
+        value: completo
+      # Conta do banco de demonstração que aparece na tela de login (e-mail:senha)
+      - key: VITE_CONTA_DEMO
+        value: gabriela.souza@email.com:Senha@123
+      # Endereço público do site, usado no link de "esqueci minha senha".
+      # Troque se a Render der outro endereço ao serviço.
+      - key: FRONT_URL
+        value: https://wattcheck.onrender.com
