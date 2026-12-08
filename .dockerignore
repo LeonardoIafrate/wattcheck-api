@@ -2,7 +2,8 @@
 .github
 .venv
 venv
-web
+web/node_modules
+web/dist
 tests
 docs
 htmlcov

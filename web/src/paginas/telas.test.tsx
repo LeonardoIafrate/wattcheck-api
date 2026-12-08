@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { token } from '../api/cliente'
 import { apiFalsa } from '../testes/apiFalsa'
 import { abrir } from '../testes/renderizar'
@@ -105,6 +105,23 @@ describe('login', () => {
     expect(senha).toHaveAttribute('type', 'text')
     await userEvent.click(screen.getByRole('button', { name: 'Esconder senha' }))
     expect(senha).toHaveAttribute('type', 'password')
+  })
+
+  describe('site de demonstração', () => {
+    afterEach(() => vi.unstubAllEnvs())
+
+    it('mostra a conta de demonstração e preenche o formulário', async () => {
+      vi.stubEnv('VITE_CONTA_DEMO', 'demo@email.com:Senha@123')
+      abrir('/entrar')
+      await userEvent.click(screen.getByRole('button', { name: 'Preencher' }))
+      expect(screen.getByLabelText('E-mail')).toHaveValue('demo@email.com')
+      expect(screen.getByLabelText('Senha')).toHaveValue('Senha@123')
+    })
+
+    it('sem a variável, não mostra nada', () => {
+      abrir('/entrar')
+      expect(screen.queryByRole('button', { name: 'Preencher' })).not.toBeInTheDocument()
+    })
   })
 
   it('quem não está logado vai para o login', async () => {
