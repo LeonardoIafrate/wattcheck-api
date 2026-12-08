@@ -307,7 +307,7 @@ Como funciona a demonstração:
 
 - O banco é SQLite dentro do container e começa com os dados de `scripts/popular_completo.py`. Cada reinício (deploy novo, ou o serviço acordando depois de 15 minutos parado) volta tudo ao original, então ninguém estraga a demonstração de vez.
 - A tela de login mostra a conta de `VITE_CONTA_DEMO` (formato `email:senha`) com um botão que preenche o formulário. Sem essa variável, o aviso não aparece.
-- O "esqueci minha senha" manda o link por e-mail pela [Resend](https://resend.com) quando `RESEND_API_KEY` está definida (no painel da Render, em **Environment**). Sem a chave, o link aparece só nos **Logs**. Com o remetente de teste `onboarding@resend.dev`, a Resend só entrega no e-mail da sua conta de lá; para mandar para qualquer pessoa, verifique um domínio na Resend e troque `EMAIL_REMETENTE` por um endereço dele.
+- O "esqueci minha senha" manda o link por e-mail pela [Brevo](https://www.brevo.com) (grátis, 300 por dia, sem domínio próprio). A Render bloqueia SMTP no plano grátis, então o envio é pela API HTTP. Crie a conta, confirme o seu e-mail em **Senders**, gere uma chave em **SMTP & API > API Keys** e defina `BREVO_API_KEY` e `EMAIL_REMETENTE` (por exemplo `WattCheck <seu.email@gmail.com>`) em **Environment**. Sem a chave, o link aparece só nos **Logs**. Remetente Gmail pode cair no spam.
 - No plano grátis o serviço dorme sem visitas e o primeiro acesso depois disso demora cerca de um minuto.
 
 ## Estrutura
