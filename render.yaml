@@ -20,6 +20,5 @@ services:
       - key: VITE_CONTA_DEMO
         value: gabriela.souza@email.com:Senha@123
       # Endereço público do site, usado no link de "esqueci minha senha".
-      # Troque se a Render der outro endereço ao serviço.
       - key: FRONT_URL
-        value: https://wattcheck.onrender.com
+        value: https://wattcheck-iav6.onrender.com
